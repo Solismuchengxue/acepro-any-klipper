@@ -1,3 +1,5 @@
+[简体中文](HARDWARE.zh-CN.md) · [English home](README.en.md)
+
 # Hardware and wiring
 
 What you need to run the ACE Pro on a Klipper printer, and how to connect it by USB.

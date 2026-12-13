@@ -20,6 +20,7 @@ Rules:
   tool that pointed at the old slot is pointed at the new one.
 """
 
+from .i18n import tr
 import logging
 
 from .config import SLOTS_PER_ACE
@@ -38,12 +39,12 @@ def parse_map_string(raw):
             continue
         sep = ":" if ":" in item else "="
         if sep not in item:
-            raise ValueError(f"Bad map entry '{item}' (expected FROM:TO)")
+            raise ValueError(tr("Bad map entry '{0}' (expected FROM:TO)", item))
         left, right = item.split(sep, 1)
         src = int(left.strip().lstrip("Tt"))
         dst = int(right.strip().lstrip("Tt"))
         if src < 0 or dst < 0:
-            raise ValueError(f"Negative tool in '{item}'")
+            raise ValueError(tr("Negative tool in '{0}'", item))
         mapping[src] = dst
     return mapping
 
@@ -111,7 +112,7 @@ class ToolMap:
         limit = self.max_tool()
         for src, dst in tool_map.items():
             if dst > limit:
-                raise ValueError(f"T{src} -> T{dst}: only T0-T{limit} exist")
+                raise ValueError(tr('T{0} -> T{1}: only T0-T{2} exist', src, dst, limit))
         cleaned = {src: dst for src, dst in tool_map.items() if src != dst}
         self._save(file_name, cleaned)
         return cleaned
@@ -134,10 +135,9 @@ class ToolMap:
             return tool
         target = self._load()["map"].get(tool, tool)
         if target != tool:
-            message = f"ACE: Tool map T{tool} -> T{target}"
-            logging.info(message)
+            logging.info("ACE: Tool map T%s -> T%s", tool, target)
             if gcmd is not None:
-                gcmd.respond_info(message)
+                gcmd.respond_info(tr('ACE: Tool map T{0} -> T{1}', tool, target))
         return target
 
     def redirect(self, from_tool, to_tool):
@@ -176,8 +176,8 @@ class ToolMap:
     def describe(self):
         data = self._load()
         if not data["map"]:
-            return "ACE: No tool map set (tools print as sliced)"
+            return tr("ACE: No tool map set (tools print as sliced)")
         pairs = ", ".join(f"T{k}->T{v}" for k, v in sorted(data["map"].items()))
-        where = f" for {data['file']}" if data["file"] else ""
-        state = "active" if self.is_active() else "waiting for print"
-        return f"ACE: Tool map{where}: {pairs} ({state})"
+        where = tr(" for {0}", data["file"]) if data["file"] else ""
+        state = tr("active") if self.is_active() else tr("waiting for print")
+        return tr("ACE: Tool map{0}: {1} ({2})", where, pairs, state)

@@ -7,6 +7,7 @@ interleaved its moves with the cancel's motor-off and shut the MCU down. The
 queued command runs once the running one ends, and pauses only a print that
 is still printing then.
 """
+from .i18n import tr
 from .config import SLOTS_PER_ACE, get_tool_base
 
 PAUSE_COMMAND = "_ACE_CONNECTION_PAUSE"
@@ -40,7 +41,7 @@ def queue(manager, issue):
             manager.gcode.run_script(PAUSE_COMMAND)
         except Exception as e:
             manager.gcode.respond_info(
-                f"ACE: Error pausing print for the connection issue: {e}")
+                tr('ACE: Error pausing print for the connection issue: {0}', e))
 
     manager.reactor.register_callback(send)
 
@@ -54,15 +55,15 @@ def run_pause(manager):
         return
     state = print_state(manager)
     if state == "printing":
-        manager.gcode.respond_info("ACE: Pausing print due to connection issue")
+        manager.gcode.respond_info(tr('ACE: Pausing print due to connection issue'))
         try:
             manager.gcode.run_script_from_command("PAUSE")
         except Exception as e:
             # The dialog still says why the print stopped.
             manager.gcode.respond_info(
-                f"ACE: Error pausing print for the connection issue: {e}")
+                tr('ACE: Error pausing print for the connection issue: {0}', e))
     elif state != "paused":
         manager.gcode.respond_info(
-            f"ACE: connection issue pause dropped, the print is {state or 'not running'}")
+            tr('ACE: connection issue pause dropped, the print is {0}', state or tr('not running')))
         return
     manager._show_connection_issue_dialog(issue, is_printing=True)

@@ -209,3 +209,7 @@ __marimo__/
 
 .github/*
 !.github/workflows/
+
+# Local maintenance
+/tmp/
+/DEVLOG.md

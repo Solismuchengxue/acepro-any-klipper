@@ -1,7 +1,7 @@
 # Publishes a GitHub release when VERSION changes on main.
 #
 # How to use it:
-#   1. Bump VERSION (for example 1.2.0) and add a "## 1.2.0 (short title)" section to CHANGELOG.md.
+#   1. Bump VERSION (for example 1.2.0) and add a "## 1.2.0 (short title)" section to docs/CHANGELOG.md.
 #   2. Push to main.
 #   3. This workflow creates the tag v1.2.0 and a release whose notes are that CHANGELOG section.
 #
@@ -38,8 +38,8 @@ jobs:
             $0 ~ "^## " v "([^0-9.]|$)" { found=1; print substr($0,4) > "title.txt"; next }
             found && /^## / { exit }
             found { print }
-          ' CHANGELOG.md > notes.md
-          [ -s title.txt ] || { echo "No '## $VERSION' section in CHANGELOG.md"; exit 1; }
+          ' docs/CHANGELOG.md > notes.md
+          [ -s title.txt ] || { echo "No '## $VERSION' section in docs/CHANGELOG.md"; exit 1; }
           echo "title=v$(cat title.txt | sed 's/ *(/ - /; s/)$//')" >> "$GITHUB_OUTPUT"
           echo "Notes:"; cat notes.md
 

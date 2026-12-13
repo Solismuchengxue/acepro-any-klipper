@@ -5,6 +5,7 @@ Holds shared constants, configuration loading, and utility functions
 that don't depend on specific instances.
 """
 
+from .i18n import tr
 import re
 from enum import Enum
 
@@ -256,7 +257,7 @@ def read_ace_config(config):
     homing_axes = config.get("toolchange_homing_axes", "xyz").lower()
     if not homing_axes or set(homing_axes) - set("xyz"):
         raise config.error(
-            f"toolchange_homing_axes '{homing_axes}' must be made of x, y and z")
+            tr("toolchange_homing_axes '{0}' must be made of x, y and z", homing_axes))
     ace_config["toolchange_homing_axes"] = homing_axes
     ace_config["status_debug_logging"] = config.getboolean("status_debug_logging", False)
     ace_config["runout_debounce_count"] = config.getint("runout_debounce_count", 1)
@@ -372,7 +373,7 @@ def set_tool_base(base):
     or shows follows. Raises ValueError for a negative base."""
     global _tool_base
     if base < 0:
-        raise ValueError(f"ACE tool base must be >= 0, got {base}")
+        raise ValueError(tr('ACE tool base must be >= 0, got {0}', base))
     _tool_base = base
 
 
@@ -563,7 +564,7 @@ def parse_instance_config(config_value, instance_num, param_name):
             return int(value_str) if '.' not in value_str else float(value_str)
         except ValueError:
             raise ValueError(
-                f"Invalid config value for {param_name}: '{value_str}'"
+                tr("Invalid config value for {0}: '{1}'", param_name, value_str)
             )
 
     # Parse instance-specific overrides
@@ -582,19 +583,19 @@ def parse_instance_config(config_value, instance_num, param_name):
                 instance_map[inst] = val
             except ValueError:
                 raise ValueError(
-                    f"Invalid instance override for {param_name}: '{part}'"
+                    tr("Invalid instance override for {0}: '{1}'", param_name, part)
                 )
         else:
             # Global default (must be first part)
             if global_default is not None:
                 raise ValueError(
-                    f"Multiple global defaults for {param_name}: '{value_str}'"
+                    tr("Multiple global defaults for {0}: '{1}'", param_name, value_str)
                 )
             try:
                 global_default = int(part) if '.' not in part else float(part)
             except ValueError:
                 raise ValueError(
-                    f"Invalid global default for {param_name}: '{part}'"
+                    tr("Invalid global default for {0}: '{1}'", param_name, part)
                 )
 
     # Return value for this instance
@@ -604,7 +605,7 @@ def parse_instance_config(config_value, instance_num, param_name):
         return global_default
     else:
         raise ValueError(
-            f"No value found for instance {instance_num} in {param_name}: '{value_str}'"
+            tr("No value found for instance {0} in {1}: '{2}'", instance_num, param_name, value_str)
         )
 
 
@@ -614,7 +615,7 @@ def parse_instance_choice_config(config_value, instance_num, param_name):
 
     if ':' not in value_str and ',' not in value_str:
         if not value_str:
-            raise ValueError(f"Invalid config value for {param_name}: '{value_str}'")
+            raise ValueError(tr("Invalid config value for {0}: '{1}'", param_name, value_str))
         return value_str
 
     parts = value_str.split(',')
@@ -629,23 +630,23 @@ def parse_instance_choice_config(config_value, instance_num, param_name):
                 inst = int(inst_str.strip())
             except ValueError as exc:
                 raise ValueError(
-                    f"Invalid instance override for {param_name}: '{part}'"
+                    tr("Invalid instance override for {0}: '{1}'", param_name, part)
                 ) from exc
 
             value = val_str.strip()
             if not value:
                 raise ValueError(
-                    f"Invalid instance override for {param_name}: '{part}'"
+                    tr("Invalid instance override for {0}: '{1}'", param_name, part)
                 )
             instance_map[inst] = value
             continue
 
         if global_default is not None:
             raise ValueError(
-                f"Multiple global defaults for {param_name}: '{value_str}'"
+                tr("Multiple global defaults for {0}: '{1}'", param_name, value_str)
             )
         if not part:
-            raise ValueError(f"Invalid global default for {param_name}: '{part}'")
+            raise ValueError(tr("Invalid global default for {0}: '{1}'", param_name, part))
         global_default = part
 
     if instance_num in instance_map:
@@ -653,7 +654,7 @@ def parse_instance_choice_config(config_value, instance_num, param_name):
     if global_default is not None:
         return global_default
     raise ValueError(
-        f"No value found for instance {instance_num} in {param_name}: '{value_str}'"
+        tr("No value found for instance {0} in {1}: '{2}'", instance_num, param_name, value_str)
     )
 
 
@@ -668,7 +669,7 @@ def parse_instance_baud_config(config_value, instance_num, protocol_name):
     try:
         return int(str(raw_value).strip())
     except ValueError as exc:
-        raise ValueError(f"Invalid config value for baud: '{raw_value}'") from exc
+        raise ValueError(tr("Invalid config value for baud: '{0}'", raw_value)) from exc
 
 
 OVERRIDABLE_PARAMS = [

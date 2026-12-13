@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from .i18n import tr
 from copy import deepcopy
 import struct
 from typing import Any, Dict, Mapping, Tuple
@@ -276,7 +277,7 @@ class AceProtoProtocolAdapter(AceProtocolAdapter):
         """Build a logical ACE2 command request without binding to frame encoding yet."""
         normalized_name = command_name.strip().upper()
         if normalized_name not in ACE2_COMMANDS_BY_NAME:
-            raise ValueError(f"Unsupported ACE2 command '{command_name}'")
+            raise ValueError(tr("Unsupported ACE2 command '{0}'", command_name))
         return {
             "command": normalized_name,
             "params": deepcopy(dict(params or {})),
@@ -364,7 +365,7 @@ class AceProtoProtocolAdapter(AceProtocolAdapter):
         if command_name == "SET_OUTPUT":
             return _pb_uint32(1, int(params["components"])) + _pb_uint32(2, int(params["state"]))
         raise NotImplementedError(
-            f"ACE2 payload encoding is not implemented yet for command '{command_name}'"
+            tr("ACE2 payload encoding is not implemented yet for command '{0}'", command_name)
         )
 
     def _decode_response_payload(self, command_name: str, payload: bytes) -> dict[str, Any]:
@@ -571,8 +572,7 @@ class AceProtoProtocolAdapter(AceProtocolAdapter):
         spec = ACE2_COMMANDS_BY_NAME.get(command_name.strip().upper())
         if spec is not None and spec.tier == "firmware":
             raise ValueError(
-                f"ACE2 command '{spec.name}' is a firmware-update command; "
-                "use ACE_FIRMWARE_UPDATE"
+                tr("ACE2 command '{0}' is a firmware-update command; use ACE_FIRMWARE_UPDATE", spec.name)
             )
         return self._build_command_request(command_name, params)
 
@@ -605,7 +605,7 @@ class AceProtoProtocolAdapter(AceProtocolAdapter):
         target_device_id = int(request.get("target_device_id", 0))
         if target_device_id <= 0 or target_device_id > ACE2_FLAG_DEVICE_ID_MASK:
             raise ValueError(
-                f"ACE2 target_device_id must be between 1 and {ACE2_FLAG_DEVICE_ID_MASK}"
+                tr('ACE2 target_device_id must be between 1 and {0}', ACE2_FLAG_DEVICE_ID_MASK)
             )
         return target_device_id & ACE2_FLAG_DEVICE_ID_MASK
 

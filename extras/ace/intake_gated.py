@@ -17,6 +17,7 @@ Selected with ``toolhead_strategy: intake_gated``; the default,
 ``sensor_push``, is the fixed-length motion in instance.py / manager.py.
 """
 
+from .i18n import tr
 from .config import SENSOR_TOOLHEAD, FeedAbortedByFirmware
 from .rollback_assist import rollback_assist
 
@@ -53,13 +54,11 @@ def resolve_intake_sensor(printer, name):
     sensor = printer.lookup_object(name, None)
     if sensor is None:
         raise ValueError(
-            f"ACE: filament_intake_sensor_name '{name}' is not a printer "
-            f"object (toolhead_strategy: {STRATEGY_INTAKE_GATED} needs one)"
+            tr("ACE: filament_intake_sensor_name '{0}' is not a printer object (toolhead_strategy: {1} needs one)", name, STRATEGY_INTAKE_GATED)
         )
     if not callable(getattr(sensor, "intake_edges", None)):
         raise ValueError(
-            f"ACE: filament_intake_sensor_name '{name}' has no "
-            f"intake_edges() and cannot serve as intake sensor"
+            tr("ACE: filament_intake_sensor_name '{0}' has no intake_edges() and cannot serve as intake sensor", name)
         )
     return sensor
 
@@ -145,9 +144,7 @@ class IntakeGatedTransfer:
                                            limit - pulled)
         if self._at_toolhead_sensor():
             instance.gcode.respond_info(
-                f"ACE[{instance.instance_num}]: Parked filament of slot "
-                f"{local_slot} back at the toolhead sensor after "
-                f"{pulled:.1f}mm of extruder pull"
+                tr('ACE[{0}]: Parked filament of slot {1} back at the toolhead sensor after {2}mm of extruder pull', instance.instance_num, local_slot, f'{pulled:.1f}')
             )
             return True
         instance._extruder_move(-pulled, speed, wait_for_move_end=True)
@@ -155,9 +152,7 @@ class IntakeGatedTransfer:
         if moving:
             # In the gear, so an ACE feed could only push against it.
             raise ValueError(
-                f"ACE[{instance.instance_num}]: The parked filament of slot "
-                f"{local_slot} moves but did not reach the toolhead sensor "
-                f"after {limit:.0f}mm of extruder pull."
+                tr('ACE[{0}]: The parked filament of slot {1} moves but did not reach the toolhead sensor after {2}mm of extruder pull.', instance.instance_num, local_slot, f'{limit:.0f}')
             )
         return False
 
@@ -175,12 +170,12 @@ class IntakeGatedTransfer:
             if waited > instance.FEED_ERROR_GRACE_S:
                 slot_error = instance._get_slot_feed_error(local_slot)
                 if slot_error is not None:
-                    error = (f"{name}: Firmware aborted the feed on slot "
-                             f"{local_slot}: {slot_error}. Filament cannot "
-                             f"advance - check spool, slot outlet and filament path.")
+                    error = tr("{0}: Firmware aborted the feed on slot {1}: {2}. Filament cannot "
+                               "advance - check spool, slot outlet and filament path.",
+                               name, local_slot, slot_error)
             if error is None and waited > timeout_s:
-                error = (f"{name}: Filament of slot {local_slot} did not reach "
-                         f"the intake sensor within {length:.0f}mm of feed.")
+                error = tr("{0}: Filament of slot {1} did not reach the intake sensor within {2:.0f}mm of feed.",
+                           name, local_slot, length)
             if error is not None:
                 instance._stop_feed(local_slot)
                 if slot_error is not None:
@@ -196,8 +191,7 @@ class IntakeGatedTransfer:
             instance.dwell(0.2)
         instance._stop_feed(local_slot)
         raise ValueError(
-            f"{name}: Failed to change feed speed to {slow}mm/s for the "
-            f"extruder to take the filament over"
+            tr('{0}: Failed to change feed speed to {1}mm/s for the extruder to take the filament over', name, slow)
         )
 
     def _pull_to_toolhead_sensor(self, local_slot):
@@ -211,9 +205,7 @@ class IntakeGatedTransfer:
         # Out of the gear again, or the ACE could not take the filament back.
         instance._extruder_move(-pulled, speed, wait_for_move_end=True)
         raise ValueError(
-            f"ACE[{instance.instance_num}]: Filament of slot {local_slot} "
-            f"reached the intake but not the toolhead sensor after "
-            f"{limit:.0f}mm of extruder pull."
+            tr('ACE[{0}]: Filament of slot {1} reached the intake but not the toolhead sensor after {2}mm of extruder pull.', instance.instance_num, local_slot, f'{limit:.0f}')
         )
 
     def _pull_through(self, local_slot, length):
@@ -238,11 +230,7 @@ class IntakeGatedTransfer:
                 instance.manager._wait_toolhead_move_finished()
                 instance._stop_feed(local_slot)
                 raise ValueError(
-                    f"ACE[{instance.instance_num}]: The filament of slot "
-                    f"{local_slot} stopped moving through the intake "
-                    f"{travelled:.0f}mm into the {length:.0f}mm pull past "
-                    f"the toolhead sensor - the refilled filament did not "
-                    f"follow the old piece.")
+                    tr('ACE[{0}]: The filament of slot {1} stopped moving through the intake {2}mm into the {3}mm pull past the toolhead sensor - the refilled filament did not follow the old piece.', instance.instance_num, local_slot, f'{travelled:.0f}', f'{length:.0f}'))
         instance.manager._wait_toolhead_move_finished()
 
     # --- park and unload -------------------------------------------------
@@ -258,13 +246,10 @@ class IntakeGatedTransfer:
                                              -1, extruder_speed, extruder_limit)
         if not self._clear_of_toolhead_sensor():
             raise ValueError(
-                f"ACE[{instance.instance_num}]: Toolhead sensor still "
-                f"sees filament after {extruder_limit:.0f}mm of extruder "
-                f"retract."
+                tr('ACE[{0}]: Toolhead sensor still sees filament after {1}mm of extruder retract.', instance.instance_num, f'{extruder_limit:.0f}')
             )
         instance.gcode.respond_info(
-            f"ACE[{instance.instance_num}]: Slot {local_slot} clear of the "
-            f"toolhead sensor after {retracted:.1f}mm of extruder retract"
+            tr('ACE[{0}]: Slot {1} clear of the toolhead sensor after {2}mm of extruder retract', instance.instance_num, local_slot, f'{retracted:.1f}')
         )
 
     def unload(self, local_slot, extruder_limit, extruder_speed, park=None):
@@ -282,17 +267,14 @@ class IntakeGatedTransfer:
                                  extruder_speed, extruder_limit)
             if not self._clear_of_toolhead_sensor():
                 raise ValueError(
-                    f"ACE[{instance.instance_num}]: Toolhead sensor still "
-                    f"sees filament after {extruder_limit:.0f}mm of extruder "
-                    f"retract."
+                    tr('ACE[{0}]: Toolhead sensor still sees filament after {1}mm of extruder retract.', instance.instance_num, f'{extruder_limit:.0f}')
                 )
             self._retract_out_of_gear(extruder_speed)
         slow_pull = instance.protocol.slow_first_unwind()
         if slow_pull is not None:
             length, speed = slow_pull
             instance.gcode.respond_info(
-                f"ACE[{instance.instance_num}]: Slow first pull of slot "
-                f"{local_slot}: {length:.0f}mm at {speed:.0f}mm/s")
+                tr('ACE[{0}]: Slow first pull of slot {1}: {2}mm at {3}mm/s', instance.instance_num, local_slot, f'{length:.0f}', f'{speed:.0f}'))
             instance._retract(local_slot, length, speed)
         if park is not None:
             return park()
@@ -324,7 +306,5 @@ class IntakeGatedTransfer:
         instance.manager._wait_toolhead_move_finished()
         if quiet < clear_length:
             raise ValueError(
-                f"ACE[{instance.instance_num}]: The intake sensor still "
-                f"counts after {limit:.0f}mm of extruder retract past the "
-                f"toolhead sensor - the filament has not left the gear."
+                tr('ACE[{0}]: The intake sensor still counts after {1}mm of extruder retract past the toolhead sensor - the filament has not left the gear.', instance.instance_num, f'{limit:.0f}')
             )

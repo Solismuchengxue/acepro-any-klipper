@@ -25,6 +25,9 @@ class TemperatureACE:
         self.reactor = self.printer.get_reactor()
         self.name = config.get_name().split()[-1]
         self.instance_num = config.getint("ace_instance", 0)
+        # Registered as a standalone Klipper sensor, sometimes outside the package.
+        self._zh = (config.has_section("ace")
+                    and config.getsection("ace").get("language", "en") == "zh-CN")
 
         # Temperature state
         self.temp = 0.0
@@ -130,12 +133,14 @@ class TemperatureACE:
 
                 if self.temp > 0 and self.temp < self.min_temp:
                     self.printer.invoke_shutdown(
-                        "ACE temperature %.1f below minimum of %.1f"
+                        ("ACE 温度 %.1f°C 低于下限 %.1f°C" if self._zh
+                         else "ACE temperature %.1f below minimum of %.1f")
                         % (self.temp, self.min_temp)
                     )
                 if self.temp > self.max_temp:
                     self.printer.invoke_shutdown(
-                        "ACE temperature %.1f above maximum of %.1f"
+                        ("ACE 温度 %.1f°C 高于上限 %.1f°C" if self._zh
+                         else "ACE temperature %.1f above maximum of %.1f")
                         % (self.temp, self.max_temp)
                     )
             else:

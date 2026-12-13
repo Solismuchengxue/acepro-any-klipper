@@ -132,27 +132,39 @@ def process_gcode(
     return out_lines, info
 
 def main():
-    if len(sys.argv) < 2:
-        print("Usage: orca_flush_to_purgelength.py <gcode_file> [--diameter 1.75] [--round 2]")
-        sys.exit(2)
+    args = sys.argv[1:]
+    lang = os.getenv("ACE_LANG", "zh-CN")
+    if "--lang" in args:
+        i = args.index("--lang")
+        if args[i + 1:i + 2] not in (["zh-CN"], ["en"]):
+            sys.exit("--lang zh-CN | en")
+        lang = args[i + 1]
+        del args[i:i + 2]
+    zh = lang == "zh-CN"
+    if not args or args[0] in ("-h", "--help"):
+        print(("用法：" if zh else "Usage: ") +
+              "orca_flush_to_purgelength.py <gcode_file> [--diameter 1.75] [--round 2] [--lang zh-CN|en]")
+        print("原地修改 G-code。--diameter 指耗材直径 (mm)，--round 指保留的小数位数。" if zh
+              else "Rewrites G-code in place. --diameter is in mm. --round sets decimal places.")
+        sys.exit(0 if args else 2)
 
     # Args
-    gcode_path = sys.argv[1]
+    gcode_path = args[0]
     # Optional flags
     filament_diameter = 1.75
     round_digits = 2
 
-    if "--diameter" in sys.argv:
+    if "--diameter" in args:
         try:
-            i = sys.argv.index("--diameter")
-            filament_diameter = float(sys.argv[i + 1])
+            i = args.index("--diameter")
+            filament_diameter = float(args[i + 1])
         except Exception:
             pass
 
-    if "--round" in sys.argv:
+    if "--round" in args:
         try:
-            i = sys.argv.index("--round")
-            round_digits = max(0, int(sys.argv[i + 1]))
+            i = args.index("--round")
+            round_digits = max(0, int(args[i + 1]))
         except Exception:
             pass
 
@@ -163,7 +175,7 @@ def main():
         with open(gcode_path, "r", encoding="utf-8") as f:
             lines = f.readlines()
     except Exception as e:
-        print(f"[flush2len] ERROR reading file: {e}", file=sys.stderr)
+        print(f"[flush2len] 读取文件失败：{e}" if zh else f"[flush2len] ERROR reading file: {e}", file=sys.stderr)
         sys.exit(1)
 
     new_lines, info = process_gcode(lines, filament_diameter, round_digits)
@@ -180,7 +192,7 @@ def main():
             f.write("; === flush2len postprocess end ===\n")
             f.writelines(new_lines)
     except Exception as e:
-        print(f"[flush2len] ERROR writing file: {e}", file=sys.stderr)
+        print(f"[flush2len] 写入文件失败：{e}" if zh else f"[flush2len] ERROR writing file: {e}", file=sys.stderr)
         sys.exit(1)
 
 if __name__ == "__main__":

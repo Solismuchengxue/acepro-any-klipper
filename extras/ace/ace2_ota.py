@@ -18,6 +18,7 @@ suspended meanwhile. Divergences, each deliberate:
 
 from __future__ import annotations
 
+from .i18n import tr
 import enum
 import logging
 import os
@@ -76,8 +77,7 @@ def parse_firmware_filename(filename: str) -> tuple[str, str]:
     match = FIRMWARE_NAME_PATTERN.fullmatch(filename)
     if match is None:
         raise FirmwareImageError(
-            f"firmware file name '{filename}' does not match "
-            "ACE2_V<x.y.z>_<YYYYMMDD>.bin"
+            tr("firmware file name '{0}' does not match ACE2_V<x.y.z>_<YYYYMMDD>.bin", filename)
         )
     return f"V{match.group(1)}".upper(), match.group(2)
 
@@ -92,18 +92,18 @@ def firmware_image_from_bytes(filename: str, data: bytes) -> Ace2FirmwareImage:
     version, build_date = parse_firmware_filename(filename)
     if len(data) < 8:
         raise FirmwareImageError(
-            f"'{filename}' is {len(data)} bytes; too short for a vector table"
+            tr("'{0}' is {1} bytes; too short for a vector table", filename, len(data))
         )
     initial_sp, reset_handler = struct.unpack_from("<II", data, 0)
     if initial_sp & 0xFFF00000 != _RAM_REGION:
         raise FirmwareImageError(
-            f"'{filename}' initial stack pointer 0x{initial_sp:08X} is not in RAM "
-            "(0x200xxxxx); not an ACE2 application image"
+            tr("'{0}' initial stack pointer 0x{1:08X} is not in RAM "
+               "(0x200xxxxx); not an ACE2 application image", filename, initial_sp)
         )
     if reset_handler & 0xFF000000 != _FLASH_REGION or not reset_handler & 1:
         raise FirmwareImageError(
-            f"'{filename}' reset vector 0x{reset_handler:08X} is not a Thumb "
-            "address in flash (0x08xxxxxx); not an ACE2 application image"
+            tr("'{0}' reset vector 0x{1:08X} is not a Thumb address in flash "
+               "(0x08xxxxxx); not an ACE2 application image", filename, reset_handler)
         )
     return Ace2FirmwareImage(
         data=bytes(data),
@@ -143,19 +143,19 @@ def update_refusal(instance) -> Optional[str]:
     update never interrupts filament motion it did not start.
     """
     if not instance.protocol.supports_firmware_update():
-        return "this instance does not speak the ACE2 protocol; only ACE2 boxes take firmware updates"
+        return tr("this instance does not speak the ACE2 protocol; only ACE2 boxes take firmware updates")
     if not instance.serial_mgr.is_connected():
-        return "the box is not connected"
+        return tr("the box is not connected")
     if instance._is_printing_or_paused():
-        return "a print is running or paused"
+        return tr("a print is running or paused")
     if instance._feed_assist_index >= 0:
         return (
-            f"feed assist is active on slot {instance._feed_assist_index}; "
-            "run ACE_DISABLE_FEED_ASSIST first"
+            tr("feed assist is active on slot {0}; run ACE_DISABLE_FEED_ASSIST first",
+               instance._feed_assist_index)
         )
     status = instance._info.get("status")
     if status != "ready":
-        return f"the box reports status '{status}', not 'ready'"
+        return tr("the box reports status '{0}', not 'ready'", status)
     return None
 
 
@@ -228,6 +228,7 @@ class Ace2FirmwareUpdater:
         self._pending_token: Optional[int] = None
         self._last_reported_percent = 0
         self._commit_warning = ""
+        self._display_warning = ""
 
     @classmethod
     def active(cls) -> Optional["Ace2FirmwareUpdater"]:
@@ -240,14 +241,14 @@ class Ace2FirmwareUpdater:
     def start(self) -> None:
         """Begin the run. Raises RuntimeError if any update is already running."""
         if Ace2FirmwareUpdater._active is not None:
-            raise RuntimeError("an ACE2 firmware update is already running")
+            raise RuntimeError(tr('an ACE2 firmware update is already running'))
         if self._phase is not _Phase.IDLE:
-            raise RuntimeError("this updater has already run")
+            raise RuntimeError(tr('this updater has already run'))
         Ace2FirmwareUpdater._active = self
         self._set_polling_suspended(True)
         self._say(
-            f"flashing {self.image.version} ({self.image.size} bytes, "
-            f"{self.chunk_count} chunks, crc16 0x{self.image.crc:04X})"
+            tr("flashing {0} ({1} bytes, {2} chunks, crc16 0x{3:04X})",
+               self.image.version, self.image.size, self.chunk_count, self.image.crc)
         )
         self._phase = _Phase.ANNOUNCE
         self._attempt = 1
@@ -305,7 +306,7 @@ class Ace2FirmwareUpdater:
             step()
         except Exception as exc:
             logging.exception("%s: firmware update step failed", self._label)
-            self._finish(UpdateOutcome.FAILED, f"internal error: {exc}")
+            self._finish(UpdateOutcome.FAILED, f"internal error: {exc}", tr("internal error: {0}", exc))
 
     @staticmethod
     def _reply_problem(response) -> Optional[str]:
@@ -339,16 +340,26 @@ class Ace2FirmwareUpdater:
                          self._attempt, MAX_ATTEMPTS)
             self._send_current()
             return
+        reason = tr("no answer") if response is None else tr(
+            "rejected with code {0} ({1})", response.get("code"), response.get("msg", "?"))
+        if self._phase is _Phase.TRANSFER:
+            address, _ = self._chunks[self._chunk_index]
+            label = tr("chunk {0}/{1} (0x{2:08X})", self._chunk_index + 1, self.chunk_count, address)
+        else:
+            label = step
         if self._phase is _Phase.COMMIT:
             # Stock logs a failed FINISH and carries on: the box may have
             # rebooted before answering.
             self._commit_warning = f"{step} {problem} after {MAX_ATTEMPTS} attempts"
+            self._display_warning = tr("{0} {1} after {2} attempts", label, reason, MAX_ATTEMPTS)
             self._begin_reboot_wait()
             return
         self._finish(
             UpdateOutcome.FAILED,
             f"{step} {problem} after {MAX_ATTEMPTS} attempts; update aborted "
             "before commit, the box keeps its current firmware",
+            tr("{0} {1} after {2} attempts; update aborted before commit, the box keeps its current firmware",
+               label, reason, MAX_ATTEMPTS),
         )
 
     def _advance(self) -> None:
@@ -372,13 +383,13 @@ class Ace2FirmwareUpdater:
         step = percent - percent % PROGRESS_STEP_PERCENT
         if step > self._last_reported_percent:
             self._last_reported_percent = step
-            self._say(f"{step}% ({self._chunk_index}/{self.chunk_count} chunks)")
+            self._say(tr("{0}% ({1}/{2} chunks)", step, self._chunk_index, self.chunk_count))
 
     # -- reboot and verification ------------------------------------------
 
     def _begin_reboot_wait(self) -> None:
         self._phase = _Phase.REBOOT_WAIT
-        self._say("image committed, waiting for the box to reboot")
+        self._say(tr("image committed, waiting for the box to reboot"))
         self._call_later(REBOOT_WAIT_S, lambda: self._guarded(self._begin_verify))
 
     def _begin_verify(self) -> None:
@@ -394,7 +405,7 @@ class Ace2FirmwareUpdater:
             result = response.get("result") or {}
             reported = result.get("version") or None
         if reported and normalize_version(reported) == normalize_version(self.image.version):
-            self._finish(UpdateOutcome.VERIFIED, f"box reports {reported}")
+            self._finish(UpdateOutcome.VERIFIED, f"box reports {reported}", tr("box reports {0}", reported))
             return
         if self._verify_attempt < VERIFY_ATTEMPTS:
             self._verify_attempt += 1
@@ -402,26 +413,30 @@ class Ace2FirmwareUpdater:
             return
         if reported:
             detail = f"box still reports {reported}, expected {self.image.version}"
+            display = tr("box still reports {0}, expected {1}", reported, self.image.version)
         else:
             detail = (
                 "box did not answer GET_INFO after the reboot; "
                 "run ACE_RECONNECT for this instance and check its version"
             )
-        self._finish(UpdateOutcome.UNVERIFIED, detail)
+            display = tr("box did not answer GET_INFO after the reboot; "
+                         "run ACE_RECONNECT for this instance and check its version")
+        self._finish(UpdateOutcome.UNVERIFIED, detail, display)
 
     # -- end --------------------------------------------------------------
 
-    def _finish(self, outcome: UpdateOutcome, message: str) -> None:
+    def _finish(self, outcome: UpdateOutcome, message: str, display: str) -> None:
         if self._phase is _Phase.DONE:
             return
         self._phase = _Phase.DONE
         if self._commit_warning:
             message = f"{message} (warning: {self._commit_warning})"
+            display = tr('{0} (warning: {1})', display, self._display_warning)
         if Ace2FirmwareUpdater._active is self:
             Ace2FirmwareUpdater._active = None
         self._set_polling_suspended(False)
-        self._say(f"{outcome.value}: {message}")
+        self._say(f"{outcome.value}: {display}")
         self._on_finished(UpdateResult(outcome, message))
 
     def _say(self, text: str) -> None:
-        self._report(f"{self._label}: firmware update: {text}")
+        self._report(tr("{0}: firmware update: {1}", self._label, text))

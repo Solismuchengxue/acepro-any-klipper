@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 250" font-family="Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="14">
+<rect width="900" height="250" rx="14" fill="#f4f6fa" stroke="#c9d1de"/>
+<text x="450" y="30" text-anchor="middle" font-size="18" font-weight="bold" fill="#1d2a44">从 ACE Pro 到 USB 接口</text>
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8z" fill="#44546f"/></marker></defs>
+<g stroke="#44546f" stroke-width="3" fill="none" marker-end="url(#a)"><path d="M180,110 L250,110"/><path d="M430,110 L500,110"/><path d="M680,110 L730,110"/></g>
+<rect x="20" y="70" width="160" height="80" rx="10" fill="#e2f5e6" stroke="#4aa361"/><text x="100" y="100" text-anchor="middle" font-weight="bold">ACE Pro 主机</text><text x="100" y="120" text-anchor="middle" font-size="12">背面 6 针插座</text><text x="100" y="136" text-anchor="middle" font-size="12">独立供电</text>
+<rect x="250" y="70" width="180" height="80" rx="10" fill="#fff3d6" stroke="#d9a93a"/><text x="340" y="100" text-anchor="middle" font-weight="bold">原装线缆</text><text x="340" y="120" text-anchor="middle" font-size="12">6 针插头转 4 针插头</text><text x="340" y="136" text-anchor="middle" font-size="12">（方案 A 保留）</text>
+<rect x="500" y="70" width="180" height="80" rx="10" fill="#ece6fa" stroke="#8a6fd0"/><text x="590" y="100" text-anchor="middle" font-weight="bold">转接线</text><text x="590" y="120" text-anchor="middle" font-size="12">仅 D+、D-、GND</text><text x="590" y="136" text-anchor="middle" font-size="12">不接 5 V</text>
+<rect x="730" y="70" width="150" height="80" rx="10" fill="#dbe7ff" stroke="#6b8cd8"/><text x="805" y="100" text-anchor="middle" font-weight="bold">USB-A</text><text x="805" y="120" text-anchor="middle" font-size="12">树莓派、USB HAT</text><text x="805" y="136" text-anchor="middle" font-size="12">或有源集线器</text>
+<text x="450" y="195" text-anchor="middle" fill="#44546f" font-size="13">方案 B 不用原装线，使用相同的三根导线，通过 6 针插头直连 ACE。</text>
+<text x="450" y="220" text-anchor="middle" fill="#c0392b" font-size="13" font-weight="bold">切勿接入 VBUS / 5 V。ACE 由自己的电源供电。</text>
+</svg>

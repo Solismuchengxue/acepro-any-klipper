@@ -1,3 +1,5 @@
+[简体中文](REDESIGN.zh-CN.md) · [English home](../docs/README.en.md)
+
 # ACE Pro screen redesign (test)
 
 `acepro_redesign.py` is a new look for the KlipperScreen ACE Pro panel. It

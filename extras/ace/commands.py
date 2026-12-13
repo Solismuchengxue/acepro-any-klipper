@@ -5,6 +5,7 @@ All commands are registered globally and dispatched to appropriate
 instances based on INSTANCE parameter or tool mapping.
 """
 
+from .i18n import tr
 import json
 import os
 import traceback
@@ -41,7 +42,7 @@ from .config import (
 def get_printer():
     """Get the Klipper printer object from the first AceManager."""
     if len(INSTANCE_MANAGERS) == 0:
-        raise RuntimeError("No ACE instances available to get printer")
+        raise RuntimeError(tr('No ACE instances available to get printer'))
     manager = list(INSTANCE_MANAGERS.values())[0]
     return manager.get_printer()
 
@@ -61,22 +62,22 @@ def ace_get_instance(gcmd):
         instance_id = gcmd.get_int("INSTANCE")
         ace = ACE_INSTANCES.get(instance_id)
         if ace is None:
-            raise gcmd.error(f"No ACE instance {instance_id}")
+            raise gcmd.error(tr('No ACE instance {0}', instance_id))
         return ace
 
     if "TOOL" in params:
         tool = gcmd.get_int("TOOL")
         inst_num = get_instance_from_tool(tool)
         if inst_num < 0:
-            raise gcmd.error(f"No ACE instance manages tool {tool}")
+            raise gcmd.error(tr('No ACE instance manages tool {0}', tool))
         ace = ACE_INSTANCES.get(inst_num)
         if ace is None:
-            raise gcmd.error(f"Instance {inst_num} not available")
+            raise gcmd.error(tr('Instance {0} not available', inst_num))
         return ace
 
     ace = ACE_INSTANCES.get(0)
     if ace is None:
-        raise gcmd.error("No ACE instances configured")
+        raise gcmd.error(tr('No ACE instances configured'))
     return ace
 
 
@@ -171,13 +172,13 @@ def for_each_instance(callback):
 def validate_feed_and_retract_arguments(gcmd, ace, slot, length, speed):
     """Validate common arguments for feed and retract operations."""
     if not (0 <= slot < ace.SLOT_COUNT):
-        raise gcmd.error(f"Invalid slot {slot}")
+        raise gcmd.error(tr('Invalid slot {0}', slot))
 
     if length <= 0:
-        raise gcmd.error(f"LENGTH must be positive, got {length}")
+        raise gcmd.error(tr('LENGTH must be positive, got {0}', length))
 
     if speed <= 0:
-        raise gcmd.error(f"SPEED must be positive, got {speed}")
+        raise gcmd.error(tr('SPEED must be positive, got {0}', speed))
 
 
 def safe_gcode_command(func):
@@ -196,7 +197,7 @@ def safe_gcode_command(func):
             if isinstance(gcmd.error, type) and isinstance(e, gcmd.error):
                 raise
             traceback.print_exc()
-            error_msg = f"ACE ERROR: {type(e).__name__}: {e}"
+            error_msg = tr('ACE ERROR: {0}: {1}', type(e).__name__, e)
             gcmd.respond_info(error_msg)
 
             try:
@@ -204,14 +205,13 @@ def safe_gcode_command(func):
                 gcode = printer.lookup_object("gcode")
 
                 gcode.run_script_from_command(
-                    'RESPOND TYPE=command MSG="action:prompt_begin ACE Error"'
+                    'RESPOND TYPE=command MSG="action:prompt_begin ' + tr('ACE Error') + '"'
                 )
 
                 error_text = str(e).replace('"', '\\"')
                 exception_type = type(e).__name__
                 prompt_text = (
-                    f"An error occurred in ACE command: {func.__name__} - Error Type: {exception_type} - "
-                    f"{error_text} - Check the console for detailed traceback."
+                    tr('An error occurred in ACE command: {0} - Error Type: {1} - {2} - Check the console for detailed traceback.', func.__name__, exception_type, error_text)
                 )
 
                 gcode.run_script_from_command(
@@ -219,8 +219,7 @@ def safe_gcode_command(func):
                 )
 
                 gcode.run_script_from_command(
-                    'RESPOND TYPE=command MSG="action:prompt_footer_button Continue|'
-                    'RESPOND TYPE=command MSG=action:prompt_end|secondary"'
+                    'RESPOND TYPE=command MSG="action:prompt_footer_button ' + tr('Continue') + '|RESPOND TYPE=command MSG=action:prompt_end|secondary"'
                 )
 
                 gcode.run_script_from_command(
@@ -246,7 +245,7 @@ def cmd_ACE_GET_STATUS(gcmd):
         def format_verbose_status(result, inst_num, ace_instance=None):
             """Format all status information in a readable, grouped format."""
             lines = []
-            lines.append(f"=== ACE Instance {inst_num} Status ===")
+            lines.append(tr('=== ACE Instance {0} Status ===', inst_num))
 
             # Track which keys we've explicitly handled
             handled_keys = set()
@@ -256,9 +255,9 @@ def cmd_ACE_GET_STATUS(gcmd):
             handled_keys.add('raw_fields')
 
             # Main status and temperature
-            lines.append(f"Status: {result.get('status', 'unknown')}")
+            lines.append(tr('Status: {0}', f"{result.get('status', 'unknown')}"))
             handled_keys.add('status')
-            lines.append(f"Current Temperature: {result.get('temp', 0)}°C")
+            lines.append(tr('Current Temperature: {0}°C', f"{result.get('temp', 0)}"))
             handled_keys.add('temp')
 
             # Dryer status (all on one line) - check both 'dryer' and 'dryer_status'
@@ -288,30 +287,30 @@ def cmd_ACE_GET_STATUS(gcmd):
                     if key not in dryer_handled:
                         dryer_parts.append(f"{key}={value}")
 
-                dryer_line = f"Dryer: {', '.join(dryer_parts)}"
+                dryer_line = tr('Dryer: {0}', f"{', '.join(dryer_parts)}")
                 lines.append(dryer_line)
 
             # RFID and fan status
             if 'enable_rfid' in result:
-                lines.append(f"RFID Enabled: {result['enable_rfid']}")
+                lines.append(tr('RFID Enabled: {0}', result['enable_rfid']))
                 handled_keys.add('enable_rfid')
             if 'fan_speed' in result:
-                lines.append(f"Fan Speed: {result['fan_speed']} RPM")
+                lines.append(tr('Fan Speed: {0} RPM', result['fan_speed']))
                 handled_keys.add('fan_speed')
 
             # Feed assist status
             if 'feed_assist_count' in result:
-                lines.append(f"Feed Assist Count: {result['feed_assist_count']}")
+                lines.append(tr('Feed Assist Count: {0}', result['feed_assist_count']))
                 handled_keys.add('feed_assist_count')
             if 'cont_assist_time' in result:
-                lines.append(f"Continuous Assist Time: {result['cont_assist_time']}s")
+                lines.append(tr('Continuous Assist Time: {0}s', result['cont_assist_time']))
                 handled_keys.add('cont_assist_time')
 
             # Slot information (one line per slot)
             slots = result.get('slots', [])
             if slots:
                 handled_keys.add('slots')
-                lines.append(f"\nSlots ({len(slots)} total):")
+                lines.append(tr('\nSlots ({0} total):', f'{len(slots)}'))
                 for slot in slots:
                     slot_handled = set()
                     slot_parts = []
@@ -413,7 +412,7 @@ def cmd_ACE_GET_STATUS(gcmd):
                             else:
                                 slot_parts.append(f"{key}={value}")
 
-                    slot_line = f"  Slot: {', '.join(slot_parts)}"
+                    slot_line = tr('  Slot: {0}', f"{', '.join(slot_parts)}")
                     lines.append(slot_line)
 
             # Catch any unknown top-level keys (default=repr: ACE2 payloads
@@ -427,7 +426,7 @@ def cmd_ACE_GET_STATUS(gcmd):
                         unknown_keys.append(f"{key}={value}")
 
             if unknown_keys:
-                lines.append("\nAdditional Fields:")
+                lines.append(tr('\nAdditional Fields:'))
                 for item in unknown_keys:
                     lines.append(f"  {item}")
 
@@ -457,15 +456,15 @@ def cmd_ACE_GET_STATUS(gcmd):
                         }
                         gcmd.respond_info(f"// {json.dumps(status_info)}")
                 else:
-                    msg = response.get("msg") if response else "No response"
-                    gcmd.respond_info(f"Status query failed: {msg}")
+                    msg = response.get("msg") if response else tr('No response')
+                    gcmd.respond_info(tr('Status query failed: {0}', msg))
 
             ace.send_request(build_status_request(ace), status_callback)
         else:
             if verbose:
-                gcmd.respond_info("=== ACE Status (All Instances - Verbose) ===\n")
+                gcmd.respond_info(tr('=== ACE Status (All Instances - Verbose) ===\n'))
             else:
-                gcmd.respond_info("=== ACE Status (All Instances) ===")
+                gcmd.respond_info(tr('=== ACE Status (All Instances) ==='))
 
             def query_instance(inst_num, manager, ace):
                 def status_callback(response):
@@ -488,22 +487,22 @@ def cmd_ACE_GET_STATUS(gcmd):
                             }
                             gcmd.respond_info(f"// {json.dumps(status_info)}")
                     else:
-                        msg = response.get("msg") if response else "No response"
-                        gcmd.respond_info(f"Instance {inst_num}: Status query failed: {msg}")
+                        msg = response.get("msg") if response else tr('No response')
+                        gcmd.respond_info(tr('Instance {0}: Status query failed: {1}', inst_num, msg))
 
                 ace.send_request(build_status_request(ace), status_callback)
 
             for_each_instance(query_instance)
 
     except Exception as e:
-        gcmd.respond_info(f"ACE_GET_STATUS error: {e}")
+        gcmd.respond_info(tr('ACE_GET_STATUS error: {0}', e))
 
 
 def cmd_ACE_GET_CONNECTION_STATUS(gcmd):
     """Get connection status for all ACE instances."""
     try:
         lines = []
-        lines.append("=== ACE Connection Status ===")
+        lines.append(tr('=== ACE Connection Status ==='))
 
         for inst_num in sorted(ACE_INSTANCES.keys()):
             ace = ACE_INSTANCES[inst_num]
@@ -512,11 +511,11 @@ def cmd_ACE_GET_CONNECTION_STATUS(gcmd):
             # Build status line
             if status["connected"]:
                 if status["stable"]:
-                    conn_state = "Connected (stable)"
+                    conn_state = tr("Connected (stable)")
                 else:
-                    conn_state = f"Connected (stabilizing, {status['time_connected']:.0f}s)"
+                    conn_state = tr("Connected (stabilizing, {0:.0f}s)", status["time_connected"])
             else:
-                conn_state = "Disconnected"
+                conn_state = tr("Disconnected")
 
             # Port and topology info
             port = status.get("port", "unknown")
@@ -534,15 +533,14 @@ def cmd_ACE_GET_CONNECTION_STATUS(gcmd):
             sup_window = sup.get("window_seconds", 30)
             sup_enabled = ace.serial_mgr._supervision_enabled
 
-            health_status = "healthy" if (timeout_cnt < timeout_thr or unsol_cnt < unsol_thr) else "UNHEALTHY"
-            sup_status = "enabled" if sup_enabled else "disabled"
+            health_status = tr("healthy") if (timeout_cnt < timeout_thr or unsol_cnt < unsol_thr) else tr("UNHEALTHY")
+            sup_status = tr("enabled") if sup_enabled else tr("disabled")
             # Duplicate replies = two units answering one device_id (identity
             # collision); only shown when present so the healthy case stays clean
             dup_cnt = sup.get("duplicate_count", 0)
-            dup_info = f", {dup_cnt} duplicates (device_id collision!)" if dup_cnt else ""
+            dup_info = tr(", {0} duplicates (device_id collision!)", dup_cnt) if dup_cnt else ""
             lines.append(
-                f"  ├─ Layer 1 - Serial Health: {health_status} ({sup_status}) - "
-                f"{timeout_cnt}/{timeout_thr} timeouts, {unsol_cnt}/{unsol_thr} unsolicited (last {int(sup_window)}s){dup_info}"
+                tr('  ├─ Layer 1 - Serial Health: {0} ({1}) - {2}/{3} timeouts, {4}/{5} unsolicited (last {6}s){7}', health_status, sup_status, timeout_cnt, timeout_thr, unsol_cnt, unsol_thr, f'{int(sup_window)}', dup_info)
             )
 
             # Layer 2: Exponential Backoff
@@ -553,13 +551,13 @@ def cmd_ACE_GET_CONNECTION_STATUS(gcmd):
             backoff_window = ace.serial_mgr.INSTABILITY_WINDOW
 
             if status["connected"]:
-                backoff_status = f"current={backoff:.1f}s (reset on next failure)"
+                backoff_status = tr("current={0:.1f}s (reset on next failure)", backoff)
             else:
-                backoff_status = f"next retry in {backoff:.1f}s (min={backoff_min:.0f}s, max={backoff_max:.0f}s)"
+                backoff_status = tr("next retry in {0:.1f}s (min={1:.0f}s, max={2:.0f}s)",
+                                    backoff, backoff_min, backoff_max)
 
             lines.append(
-                f"  ├─ Layer 2 - Backoff: {backoff_status}, "
-                f"{reconnects} failures (last {int(backoff_window)}s)"
+                tr('  ├─ Layer 2 - Backoff: {0}, {1} failures (last {2}s)', backoff_status, reconnects, f'{int(backoff_window)}')
             )
 
             # Layer 3: Manager Stability Supervision
@@ -567,22 +565,22 @@ def cmd_ACE_GET_CONNECTION_STATUS(gcmd):
             grace_period = ace.serial_mgr.STABILITY_GRACE_PERIOD
 
             if reconnects >= threshold:
-                stability_status = f"UNSTABLE ({reconnects}/{threshold} reconnects)"
+                stability_status = tr("UNSTABLE ({0}/{1} reconnects)", reconnects, threshold)
             elif status["connected"] and status["time_connected"] < grace_period:
-                stability_status = f"stabilizing ({status['time_connected']:.0f}s/{int(grace_period)}s)"
+                stability_status = tr("stabilizing ({0:.0f}s/{1}s)", status["time_connected"], int(grace_period))
             elif status["connected"]:
-                stability_status = "stable"
+                stability_status = tr("stable")
             else:
-                stability_status = f"disconnected ({reconnects}/{threshold} reconnects)"
+                stability_status = tr("disconnected ({0}/{1} reconnects)", reconnects, threshold)
 
             lines.append(
-                f"  └─ Layer 3 - Manager: {stability_status}"
+                tr('  └─ Layer 3 - Manager: {0}', stability_status)
             )
 
         gcmd.respond_info("\n".join(lines))
 
     except Exception as e:
-        gcmd.respond_info(f"ACE_GET_CONNECTION_STATUS error: {e}")
+        gcmd.respond_info(tr('ACE_GET_CONNECTION_STATUS error: {0}', e))
 
 
 def cmd_ACE_RECONNECT(gcmd):
@@ -594,7 +592,7 @@ def cmd_ACE_RECONNECT(gcmd):
         if instance_num is not None:
             ace = ace_get_instance(gcmd)
             ace.serial_mgr.reconnect(delay=delay)
-            gcmd.respond_info(f"ACE[{instance_num}]: Disconnected, reconnecting in {delay:.1f}s...")
+            gcmd.respond_info(tr('ACE[{0}]: Disconnected, reconnecting in {1}s...', instance_num, f'{delay:.1f}'))
         else:
             # Shared-bus ACE2 instances may reuse the same serial manager.
             # Reconnect each transport once to avoid duplicate schedule spam.
@@ -608,11 +606,11 @@ def cmd_ACE_RECONNECT(gcmd):
                 seen_transports.add(transport_id)
                 serial_mgr.reconnect(delay=delay)
                 gcmd.respond_info(
-                    f"ACE[{inst_num}]: Disconnected, reconnecting in {delay:.1f}s..."
+                    tr('ACE[{0}]: Disconnected, reconnecting in {1}s...', inst_num, f'{delay:.1f}')
                 )
 
     except Exception as e:
-        gcmd.respond_info(f"ACE_RECONNECT error: {e}")
+        gcmd.respond_info(tr('ACE_RECONNECT error: {0}', e))
 
 
 def ace_get_instance_and_slot(gcmd):
@@ -636,11 +634,11 @@ def ace_get_instance_and_slot(gcmd):
         # Map tool to instance
         inst_num = get_instance_from_tool(tool)
         if inst_num < 0:
-            raise gcmd.error(f"No ACE instance manages tool T{tool}")
+            raise gcmd.error(tr('No ACE instance manages tool T{0}', tool))
 
         ace = ACE_INSTANCES.get(inst_num)
         if ace is None:
-            raise gcmd.error(f"Instance {inst_num} not available")
+            raise gcmd.error(tr('Instance {0} not available', inst_num))
 
         # Get local slot index
         slot = get_local_slot(tool, inst_num)
@@ -654,7 +652,7 @@ def ace_get_instance_and_slot(gcmd):
         return ace, slot
 
     # Error: neither provided
-    raise gcmd.error("Must specify either T=<tool> or INSTANCE=<inst> INDEX=<slot>")
+    raise gcmd.error(tr('Must specify either T=<tool> or INSTANCE=<inst> INDEX=<slot>'))
 
 
 def cmd_ACE_FEED(gcmd):
@@ -667,7 +665,7 @@ def cmd_ACE_FEED(gcmd):
         validate_feed_and_retract_arguments(gcmd, ace, slot, length, speed)
         ace._feed(slot, length, speed)
     except Exception as e:
-        raise gcmd.error(f"ACE_FEED error: {e}") from e
+        raise gcmd.error(tr('ACE_FEED error: {0}', e)) from e
 
 
 def cmd_ACE_STOP_FEED(gcmd):
@@ -676,11 +674,11 @@ def cmd_ACE_STOP_FEED(gcmd):
         ace, slot = ace_get_instance_and_slot(gcmd)
 
         if not (0 <= slot < ace.SLOT_COUNT):
-            raise gcmd.error(f"Invalid slot {slot}")
+            raise gcmd.error(tr('Invalid slot {0}', slot))
 
         ace._stop_feed(slot)
     except Exception as e:
-        raise gcmd.error(f"ACE_STOP_FEED error: {e}") from e
+        raise gcmd.error(tr('ACE_STOP_FEED error: {0}', e)) from e
 
 
 def cmd_ACE_RETRACT(gcmd):
@@ -693,7 +691,7 @@ def cmd_ACE_RETRACT(gcmd):
         validate_feed_and_retract_arguments(gcmd, ace, slot, length, speed)
         ace._retract(slot, length, speed)
     except Exception as e:
-        raise gcmd.error(f"ACE_RETRACT error: {e}") from e
+        raise gcmd.error(tr('ACE_RETRACT error: {0}', e)) from e
 
 
 def cmd_ACE_STOP_RETRACT(gcmd):
@@ -702,11 +700,11 @@ def cmd_ACE_STOP_RETRACT(gcmd):
         ace, slot = ace_get_instance_and_slot(gcmd)
 
         if not (0 <= slot < ace.SLOT_COUNT):
-            raise gcmd.error(f"Invalid slot {slot}")
+            raise gcmd.error(tr('Invalid slot {0}', slot))
 
         ace._stop_retract(slot)
     except Exception as e:
-        raise gcmd.error(f"ACE_STOP_RETRACT error: {e}") from e
+        raise gcmd.error(tr('ACE_STOP_RETRACT error: {0}', e)) from e
 
 
 # Predefined color names mapping (0.0-1.0 float range converted to 0-255 RGB)
@@ -737,14 +735,14 @@ def cmd_ACE_SET_SLOT(gcmd):
         ace, idx = ace_get_instance_and_slot(gcmd)
 
         if not (0 <= idx < ace.SLOT_COUNT):
-            raise gcmd.error(f"Invalid slot {idx}")
+            raise gcmd.error(tr('Invalid slot {0}', idx))
 
         if gcmd.get_int("EMPTY", 0):
             ace.inventory[idx] = {"status": "empty", "color": [0, 0, 0], "material": "", "temp": 0, "rfid": False,
                                   "custom_name": ""}
             manager = ace_get_manager(ace.instance_num)
             manager._sync_inventory_to_persistent(ace.instance_num)
-            gcmd.respond_info(f"Slot {idx} set to empty")
+            gcmd.respond_info(tr('Slot {0} set to empty', idx))
             return
 
         color_str = gcmd.get("COLOR", None)
@@ -758,7 +756,7 @@ def cmd_ACE_SET_SLOT(gcmd):
             custom_name = ""
 
         if not color_str or not material or temp <= 0 or temp > 300:
-            raise gcmd.error("COLOR, MATERIAL, and TEMP (1-300) must be set unless EMPTY=1")
+            raise gcmd.error(tr('COLOR, MATERIAL, and TEMP (1-300) must be set unless EMPTY=1'))
 
         # Parse color - check for named color first, then R,G,B format
         color_upper = color_str.upper()
@@ -773,17 +771,17 @@ def cmd_ACE_SET_SLOT(gcmd):
                 color = [max(0, min(255, c)) for c in color]
             except (ValueError, AttributeError):
                 raise gcmd.error(
-                    f"COLOR must be a named color ({', '.join(COLOR_NAMES.keys())}) or R,G,B format"
+                    tr('COLOR must be a named color ({0}) or R,G,B format', f"{', '.join(COLOR_NAMES.keys())}")
                 )
 
         ace.inventory[idx] = {"status": "ready", "color": color, "material": material, "temp": temp, "rfid": False,
                               "custom_name": custom_name}
         manager = ace_get_manager(ace.instance_num)
         manager._sync_inventory_to_persistent(ace.instance_num)
-        gcmd.respond_info(f"Slot {idx}: color={color}, material={material}, temp={temp}"
-                          + (f", custom_name={custom_name}" if custom_name else ""))
+        gcmd.respond_info(tr('Slot {0}: color={1}, material={2}, temp={3}', idx, color, material, temp)
+                          + (tr(', custom_name={0}', custom_name) if custom_name else ""))
     except Exception as e:
-        raise gcmd.error(f"ACE_SET_SLOT error: {e}") from e
+        raise gcmd.error(tr('ACE_SET_SLOT error: {0}', e)) from e
 
 
 def cmd_ACE_SAVE_INVENTORY(gcmd):
@@ -791,7 +789,7 @@ def cmd_ACE_SAVE_INVENTORY(gcmd):
     ace = ace_get_instance(gcmd)
     manager = ace_get_manager(ace.instance_num)
     manager._sync_inventory_to_persistent(ace.instance_num)
-    gcmd.respond_info("Inventory saved")
+    gcmd.respond_info(tr('Inventory saved'))
 
 
 def _dryer_start_callback(gcmd, inst_num, ace, temperature, duration):
@@ -800,11 +798,11 @@ def _dryer_start_callback(gcmd, inst_num, ace, temperature, duration):
     def callback(response):
         if response and response.get("code") == 0:
             if not getattr(ace, "_dryer_start_logged", False):
-                gcmd.respond_info(f"ACE[{inst_num}]: Dryer started: {temperature}°C for {duration}min")
+                gcmd.respond_info(tr('ACE[{0}]: Dryer started: {1}°C for {2}min', inst_num, temperature, duration))
                 ace._dryer_start_logged = True
         else:
-            msg = response.get("msg", "Unknown error") if response else ""
-            gcmd.respond_info(f"ACE[{inst_num}]: Dryer start failed: {msg}")
+            msg = response.get("msg", tr("Unknown error")) if response else ""
+            gcmd.respond_info(tr('ACE[{0}]: Dryer start failed: {1}', inst_num, msg))
 
     return callback
 
@@ -814,32 +812,32 @@ def cmd_ACE_START_DRYING(gcmd):
     try:
         manager = ace_get_manager()
         if not manager._ace_pro_enabled:
-            raise gcmd.error("ACE Pro is disabled — cannot start dryer")
+            raise gcmd.error(tr('ACE Pro is disabled — cannot start dryer'))
 
         instance_num = gcmd.get_int("INSTANCE", None)
         temperature = gcmd.get_int("TEMP")
         duration = gcmd.get_int("DURATION", 240)
 
         if duration <= 0:
-            raise gcmd.error("DURATION must be positive")
+            raise gcmd.error(tr('DURATION must be positive'))
 
         if instance_num is not None:
             ace = ace_get_instance(gcmd)
 
             if temperature <= 0 or temperature > ace.max_dryer_temperature:
-                raise gcmd.error(f"TEMP must be between 1 and {ace.max_dryer_temperature}°C")
+                raise gcmd.error(tr('TEMP must be between 1 and {0}°C', ace.max_dryer_temperature))
 
             ace.start_drying(temperature, duration,
                              _dryer_start_callback(gcmd, instance_num, ace, temperature, duration))
         else:
             if len(ACE_INSTANCES) > 1:
                 gcmd.respond_info(
-                    "ACE_START_DRYING: INSTANCE not provided - applying to all ACE instances"
+                    tr('ACE_START_DRYING: INSTANCE not provided - applying to all ACE instances')
                 )
 
             def start_dryer(inst_num, manager, ace):
                 if temperature <= 0 or temperature > ace.max_dryer_temperature:
-                    gcmd.respond_info(f"ACE[{inst_num}]: Temp {temperature}°C out of range, skipping")
+                    gcmd.respond_info(tr('ACE[{0}]: Temp {1}°C out of range, skipping', inst_num, temperature))
                     return
 
                 ace.start_drying(temperature, duration,
@@ -848,7 +846,7 @@ def cmd_ACE_START_DRYING(gcmd):
             for_each_instance(start_dryer)
 
     except Exception as e:
-        gcmd.respond_info(f"ACE_START_DRYING error: {e}")
+        gcmd.respond_info(tr('ACE_START_DRYING error: {0}', e))
 
 
 def _dryer_stop_callback(gcmd, inst_num, ace):
@@ -856,11 +854,11 @@ def _dryer_stop_callback(gcmd, inst_num, ace):
     start report itself again."""
     def callback(response):
         if response and response.get("code") == 0:
-            gcmd.respond_info(f"ACE[{inst_num}]: Dryer stopped")
+            gcmd.respond_info(tr('ACE[{0}]: Dryer stopped', inst_num))
             ace._dryer_start_logged = False
         else:
-            msg = response.get("msg", "Unknown error") if response else ""
-            gcmd.respond_info(f"ACE[{inst_num}]: Dryer stop failed: {msg}")
+            msg = response.get("msg", tr("Unknown error")) if response else ""
+            gcmd.respond_info(tr('ACE[{0}]: Dryer stop failed: {1}', inst_num, msg))
 
     return callback
 
@@ -876,7 +874,7 @@ def cmd_ACE_STOP_DRYING(gcmd):
         else:
             if len(ACE_INSTANCES) > 1:
                 gcmd.respond_info(
-                    "ACE_STOP_DRYING: INSTANCE not provided - applying to all ACE instances"
+                    tr('ACE_STOP_DRYING: INSTANCE not provided - applying to all ACE instances')
                 )
 
             def stop_dryer(inst_num, manager, ace):
@@ -885,7 +883,7 @@ def cmd_ACE_STOP_DRYING(gcmd):
             for_each_instance(stop_dryer)
 
     except Exception as e:
-        gcmd.respond_info(f"ACE_STOP_DRYING error: {e}")
+        gcmd.respond_info(tr('ACE_STOP_DRYING error: {0}', e))
 
 
 def cmd_ACE_ENABLE_FEED_ASSIST(gcmd):
@@ -893,10 +891,10 @@ def cmd_ACE_ENABLE_FEED_ASSIST(gcmd):
     ace, slot = ace_get_instance_and_slot(gcmd)
 
     if not (0 <= slot < ace.SLOT_COUNT):
-        raise gcmd.error(f"Invalid slot {slot}")
+        raise gcmd.error(tr('Invalid slot {0}', slot))
 
     ace._enable_feed_assist(slot)
-    gcmd.respond_info(f"Feed assist enabled for slot {slot}")
+    gcmd.respond_info(tr('Feed assist enabled for slot {0}', slot))
 
 
 def cmd_ACE_DISABLE_FEED_ASSIST(gcmd):
@@ -904,10 +902,10 @@ def cmd_ACE_DISABLE_FEED_ASSIST(gcmd):
     ace, slot = ace_get_instance_and_slot(gcmd)
 
     if not (0 <= slot < ace.SLOT_COUNT):
-        raise gcmd.error(f"Invalid slot {slot}")
+        raise gcmd.error(tr('Invalid slot {0}', slot))
 
     ace._disable_feed_assist(slot)
-    gcmd.respond_info(f"Feed assist disabled for slot {slot}")
+    gcmd.respond_info(tr('Feed assist disabled for slot {0}', slot))
 
 
 def cmd_ACE_SET_PURGE_AMOUNT(gcmd):
@@ -926,7 +924,7 @@ def cmd_ACE_SET_PURGE_AMOUNT(gcmd):
         purge_length = gcmd.get_float('PURGELENGTH', None)
 
         if purge_length is None:
-            raise gcmd.error("PURGELENGTH parameter is required")
+            raise gcmd.error(tr('PURGELENGTH parameter is required'))
 
         # Get manager (instance 0 by default, or specified)
         instance_num = gcmd.get_int('INSTANCE', 0)
@@ -943,12 +941,11 @@ def cmd_ACE_SET_PURGE_AMOUNT(gcmd):
         manager.purge_override_pending = True
 
         gcmd.respond_info(
-            f"ACE: Purge settings updated - "
-            f"Length: {purge_length}mm, Speed: {purge_speed}mm/min (next tool change only)"
+            tr('ACE: Purge settings updated - Length: {0}mm, Speed: {1}mm/min (next tool change only)', purge_length, purge_speed)
         )
 
     except Exception as e:
-        gcmd.respond_info(f"ACE_SET_PURGE_AMOUNT error: {e}")
+        gcmd.respond_info(tr('ACE_SET_PURGE_AMOUNT error: {0}', e))
 
 
 def cmd_ACE_QUERY_SLOTS(gcmd):
@@ -1086,18 +1083,17 @@ def cmd_ACE_QUERY_SLOTS(gcmd):
         return line1
 
     # Table header and separator (defined once)
-    header_line = ("  [#] T# | Status | RFID     | SKU          | Brand        | "
-                   "Material        |         Color       |   Temp | Extruder     | Bed")
+    header_line = (tr('  [#] T# | Status | RFID     | SKU          | Brand        | Material        |         Color       |   Temp | Extruder     | Bed'))
     separator_line = ("  -------+--------+----------+--------------+--------------+"
                       "-----------------+---------------------+--------+--------------+------------")
 
     def format_instance_slots(ace, inst_num):
         """Format slots for a single ACE instance."""
         ace_connected = ace.serial_mgr.is_connected() if hasattr(ace, 'serial_mgr') else False
-        conn_indicator = "" if ace_connected else " <span class=error--text>[DISCONNECTED - cached data]</span>"
+        conn_indicator = "" if ace_connected else tr(' <span class=error--text>[DISCONNECTED - cached data]</span>')
 
         lines = []
-        lines.append(f"<span class=warning--text>=== ACE Instance {inst_num} Slots ===</span>{conn_indicator}")
+        lines.append(tr('<span class=warning--text>=== ACE Instance {0} Slots ===</span>{1}', inst_num, conn_indicator))
         lines.append(header_line)
         lines.append(separator_line)
         for idx, slot in enumerate(ace.inventory):
@@ -1142,16 +1138,15 @@ def cmd_ACE_TANGLE_DETECTION(gcmd):
     enable_arg = gcmd.get_int("ENABLE", default=None, minval=0, maxval=1)
     if enable_arg is None:
         active = monitor._is_tangle_detection_active()
-        state = "enabled" if active else "disabled"
+        state = tr("enabled") if active else tr("disabled")
         gcmd.respond_info(
-            f"ACE: tangle detection {state} "
-            f"(threshold {monitor.tangle_pump_time:.1f}s)"
+            tr('ACE: tangle detection {0} (threshold {1}s)', state, f'{monitor.tangle_pump_time:.1f}')
         )
         return
 
     _sync_tangle_detection(manager, bool(enable_arg))
     state = "ENABLED" if enable_arg else "DISABLED"
-    gcmd.respond_info(f"ACE: tangle detection {state}")
+    gcmd.respond_info(tr('ACE: tangle detection {0}', tr(state)))
     logging.info("ACE: tangle detection %s via gcode", state)
 
 
@@ -1160,7 +1155,7 @@ def cmd__ACE_TANGLE_DISABLE_AND_RESUME(gcmd):
     "Disable & Resume" button on the tangle-detected prompt."""
     manager = ace_get_manager(0)
     _sync_tangle_detection(manager, False)
-    gcmd.respond_info("ACE: tangle detection DISABLED, resuming")
+    gcmd.respond_info(tr('ACE: tangle detection DISABLED, resuming'))
     logging.info("ACE: tangle detection disabled + resume via prompt button")
     manager.gcode.run_script_from_command("RESUME")
 
@@ -1191,7 +1186,7 @@ def cmd_ACE_RESET_PERSISTENT_INVENTORY(gcmd):
         ace.reset_persistent_inventory()
         manager = ace_get_manager(ace.instance_num)
         manager._sync_inventory_to_persistent(ace.instance_num)
-        gcmd.respond_info(f"ACE[{ace.instance_num}]: Inventory reset to empty")
+        gcmd.respond_info(tr('ACE[{0}]: Inventory reset to empty', ace.instance_num))
     else:
         # Reset ALL instances
         manager = ace_get_manager()
@@ -1199,9 +1194,9 @@ def cmd_ACE_RESET_PERSISTENT_INVENTORY(gcmd):
             ace = ACE_INSTANCES[inst_num]
             ace.reset_persistent_inventory()
             manager._sync_inventory_to_persistent(inst_num, flush=False)
-            gcmd.respond_info(f"ACE[{inst_num}]: Inventory reset to empty")
+            gcmd.respond_info(tr('ACE[{0}]: Inventory reset to empty', inst_num))
         manager.state.flush()
-        gcmd.respond_info(f"All {len(ACE_INSTANCES)} ACE instances reset")
+        gcmd.respond_info(tr('All {0} ACE instances reset', f'{len(ACE_INSTANCES)}'))
 
 
 def cmd_ACE_REDETECT(gcmd):
@@ -1248,18 +1243,19 @@ def cmd_ACE_RESET_SHARED_BUS_BINDINGS(gcmd):
     )
 
     if not binding_keys:
-        gcmd.respond_info("ACE: No persisted shared-bus bindings found")
+        gcmd.respond_info(tr('ACE: No persisted shared-bus bindings found'))
     else:
         for key in binding_keys:
             manager.state.set(key, {})
-            gcmd.respond_info(f"ACE: Cleared {key}")
+            gcmd.respond_info(tr('ACE: Cleared {0}', key))
         manager.state.flush()
         gcmd.respond_info(
-            f"ACE: Cleared {len(binding_keys)} shared-bus binding entr{'y' if len(binding_keys) == 1 else 'ies'}"
+            tr("ACE: Cleared 1 shared-bus binding entry") if len(binding_keys) == 1
+            else tr("ACE: Cleared {0} shared-bus binding entries", len(binding_keys))
         )
 
     if not reconnect:
-        gcmd.respond_info("ACE: Shared-bus reconnect skipped (RECONNECT=0)")
+        gcmd.respond_info(tr('ACE: Shared-bus reconnect skipped (RECONNECT=0)'))
         return
 
     # Reconnect each shared transport once.
@@ -1277,11 +1273,11 @@ def cmd_ACE_RESET_SHARED_BUS_BINDINGS(gcmd):
         serial_mgr.reconnect(delay=delay)
         reconnected += 1
         gcmd.respond_info(
-            f"ACE[{inst_num}]: Shared-bus transport reconnect scheduled in {delay:.1f}s"
+            tr('ACE[{0}]: Shared-bus transport reconnect scheduled in {1}s', inst_num, f'{delay:.1f}')
         )
 
     if reconnected == 0:
-        gcmd.respond_info("ACE: No active shared-bus transport found to reconnect")
+        gcmd.respond_info(tr('ACE: No active shared-bus transport found to reconnect'))
 
 
 def cmd_ACE_RESET_ACTIVE_TOOLHEAD(gcmd):
@@ -1306,7 +1302,7 @@ def cmd_ACE_RESET_ACTIVE_TOOLHEAD(gcmd):
         "SET_GCODE_VARIABLE MACRO=_ACE_STATE VARIABLE=active VALUE=-1"
     )
 
-    gcmd.respond_info(f"ACE[{ace.instance_num}]: Active toolhead state reset")
+    gcmd.respond_info(tr('ACE[{0}]: Active toolhead state reset', ace.instance_num))
 
 
 def _check_ace_tool(gcmd, tool):
@@ -1315,7 +1311,7 @@ def _check_ace_tool(gcmd, tool):
     last = first + len(ACE_INSTANCES) * SLOTS_PER_ACE - 1
     if tool != -1 and not (first <= tool <= last):
         raise gcmd.error(
-            f"TOOL={tool} is out of range. Valid: -1 (none) or T{first}-T{last}"
+            tr('TOOL={0} is out of range. Valid: -1 (none) or T{1}-T{2}', tool, first, last)
         )
 
 
@@ -1345,13 +1341,11 @@ def cmd_ACE_DEBUG_SET_CURRENT_INDEX(gcmd):
 
     if tool == -1:
         gcmd.respond_info(
-            f"ACE: ace_current_index reset to -1 (no tool loaded). "
-            f"Was: T{prev}. ace_target_index cleared to -1."
+            tr('ACE: ace_current_index reset to -1 (no tool loaded). Was: T{0}. ace_target_index cleared to -1.', prev)
         )
     else:
         gcmd.respond_info(
-            f"ACE: ace_current_index set to T{tool}. Was: T{prev}. "
-            f"ace_target_index cleared to -1."
+            tr('ACE: ace_current_index set to T{0}. Was: T{1}. ace_target_index cleared to -1.', tool, prev)
         )
 
 
@@ -1380,12 +1374,11 @@ def cmd_ACE_DEBUG_SET_TARGET_INDEX(gcmd):
 
     if tool == -1:
         gcmd.respond_info(
-            f"ACE: ace_target_index cleared to -1 (no toolchange in flight). "
-            f"Was: T{prev}"
+            tr('ACE: ace_target_index cleared to -1 (no toolchange in flight). Was: T{0}', prev)
         )
     else:
         gcmd.respond_info(
-            f"ACE: ace_target_index set to T{tool}. Was: T{prev}"
+            tr('ACE: ace_target_index set to T{0}. Was: T{1}', tool, prev)
         )
 
 
@@ -1418,16 +1411,14 @@ def cmd_ACE_DEBUG_SET_FILAMENT_STATE(gcmd):
         # Show current value and valid options when called without STATE=
         current = manager.state.get("ace_filament_pos", FILAMENT_STATE_BOWDEN)
         gcmd.respond_info(
-            f"ACE: Current filament state: '{current}'\n"
-            f"Valid values: {', '.join(valid_states.keys())}"
+            tr("ACE: Current filament state: '{0}'\nValid values: {1}", current, f"{', '.join(valid_states.keys())}")
         )
         return
 
     state_key = raw.strip().lower()
     if state_key not in valid_states:
         raise gcmd.error(
-            f"Invalid STATE='{raw}'. "
-            f"Valid values: {', '.join(valid_states.keys())}"
+            tr("Invalid STATE='{0}'. Valid values: {1}", raw, f"{', '.join(valid_states.keys())}")
         )
 
     new_state = valid_states[state_key]
@@ -1435,7 +1426,7 @@ def cmd_ACE_DEBUG_SET_FILAMENT_STATE(gcmd):
     manager.state.set_and_save("ace_filament_pos", new_state)
 
     gcmd.respond_info(
-        f"ACE: ace_filament_pos set to '{new_state}'. Was: '{prev}'"
+        tr("ACE: ace_filament_pos set to '{0}'. Was: '{1}'", new_state, prev)
     )
 
 
@@ -1449,13 +1440,13 @@ def cmd_ACE_GET_CURRENT_INDEX(gcmd):
     manager = ace_get_manager(0)
     current_index = manager.state.get("ace_current_index", -1)
     target_index = manager.state.get("ace_target_index", -1)
-    gcmd.respond_info(f"Current tool index: {current_index}")
+    gcmd.respond_info(tr('Current tool index: {0}', current_index))
     if target_index != -1:
         gcmd.respond_info(
-            f"Target tool index: {target_index} (toolchange unconfirmed)"
+            tr('Target tool index: {0} (toolchange unconfirmed)', target_index)
         )
     else:
-        gcmd.respond_info("Target tool index: -1 (no toolchange in flight)")
+        gcmd.respond_info(tr('Target tool index: -1 (no toolchange in flight)'))
 
 
 def cmd_ACE_ENDLESS_SPOOL_STATUS(gcmd):
@@ -1464,14 +1455,14 @@ def cmd_ACE_ENDLESS_SPOOL_STATUS(gcmd):
         manager = ace_get_manager(0)
         endless_spool_enabled = manager.state.get("ace_endless_spool_enabled", False)
 
-        gcmd.respond_info("=== ACE Endless Spool Status ===")
-        gcmd.respond_info(f"Endless spool enabled: {endless_spool_enabled}")
-        gcmd.respond_info("Mode: Automatic switching on runout detection")
-        gcmd.respond_info("Scope: Global (searches across all ACE instances)")
-        gcmd.respond_info(f"Total ACE instances: {len(INSTANCE_MANAGERS)}")
+        gcmd.respond_info(tr('=== ACE Endless Spool Status ==='))
+        gcmd.respond_info(tr('Endless spool enabled: {0}', endless_spool_enabled))
+        gcmd.respond_info(tr('Mode: Automatic switching on runout detection'))
+        gcmd.respond_info(tr('Scope: Global (searches across all ACE instances)'))
+        gcmd.respond_info(tr('Total ACE instances: {0}', f'{len(INSTANCE_MANAGERS)}'))
 
     except Exception as e:
-        gcmd.respond_info(f"ACE_ENDLESS_SPOOL_STATUS error: {e}")
+        gcmd.respond_info(tr('ACE_ENDLESS_SPOOL_STATUS error: {0}', e))
 
 
 def cmd_ACE_DEBUG(gcmd):
@@ -1484,12 +1475,12 @@ def cmd_ACE_DEBUG(gcmd):
     try:
         params = json.loads(params_str)
     except json.JSONDecodeError:
-        raise gcmd.error(f"Invalid JSON in PARAMS: {params_str}")
+        raise gcmd.error(tr('Invalid JSON in PARAMS: {0}', params_str))
 
     def callback(response):
         # Some protocol debug payloads contain raw bytes (e.g. raw_fields).
         # Use default=str so debug output never crashes callback handling.
-        gcmd.respond_info(f"Debug response: {json.dumps(response, default=str)}")
+        gcmd.respond_info(tr('Debug response: {0}', f'{json.dumps(response, default=str)}'))
 
     request = ace.protocol.build_debug_request(method, params)
     ace.send_request(request, callback)
@@ -1499,7 +1490,7 @@ def cmd_ACE_SMART_UNLOAD(gcmd):
     """Unload with sensor-aware fallback strategy. [TOOL=] - omit for current tool."""
     manager = ace_get_manager(0)
     if not manager.get_ace_global_enabled():
-        gcmd.respond_info("ACE: Global ACE Pro support disabled - smart unload ignored")
+        gcmd.respond_info(tr('ACE: Global ACE Pro support disabled - smart unload ignored'))
         return
 
     explicit_tool = gcmd.get_int("TOOL", -1)
@@ -1507,7 +1498,7 @@ def cmd_ACE_SMART_UNLOAD(gcmd):
     if tool_index < 0:
         tool_index = manager.state.get("ace_current_index", -1)
 
-    gcmd.respond_info(f"ACE: Smart unload tool {tool_index}")
+    gcmd.respond_info(tr('ACE: Smart unload tool {0}', tool_index))
 
     try:
         # Without an explicit TOOL= this is the operator-level "free my
@@ -1518,21 +1509,21 @@ def cmd_ACE_SMART_UNLOAD(gcmd):
             tool_index, cycle_on_blocked=(explicit_tool < 0)
         )
         if success:
-            gcmd.respond_info("ACE: Smart unload succeeded")
+            gcmd.respond_info(tr('ACE: Smart unload succeeded'))
             manager.state.set_and_save("ace_current_index", -1)
         else:
-            gcmd.respond_info("ACE: Smart unload failed - path blocked")
+            gcmd.respond_info(tr('ACE: Smart unload failed - path blocked'))
     except Exception as e:
-        gcmd.respond_info(f"ACE: Smart unload error: {e}")
+        gcmd.respond_info(tr('ACE: Smart unload error: {0}', e))
 
 
 def cmd_ACE_HANDLE_PRINT_END(gcmd):
     """Handle print end - unload filament, clear active tool, disable runout detection."""
     manager = ace_get_manager(0)
     if manager.tool_map.clear():
-        gcmd.respond_info("ACE: Tool map cleared for print end")
+        gcmd.respond_info(tr('ACE: Tool map cleared for print end'))
     if not manager.get_ace_global_enabled():
-        gcmd.respond_info("ACE: Global ACE Pro support disabled - print_end handler does nothing")
+        gcmd.respond_info(tr('ACE: Global ACE Pro support disabled - print_end handler does nothing'))
         return
 
     manager.runout_monitor.runout_detection_active = False
@@ -1541,14 +1532,14 @@ def cmd_ACE_HANDLE_PRINT_END(gcmd):
     do_cut = gcmd.get_int('CUT_TIP', 1)
 
     if not do_cut:
-        gcmd.respond_info("ACE: Print end - skipping unload (CUT_TIP=0), tool remains loaded")
+        gcmd.respond_info(tr('ACE: Print end - skipping unload (CUT_TIP=0), tool remains loaded'))
 
         # Disable feed assist on all instances when print ends.
         tool_index = manager.state.get("ace_current_index", -1)
         if tool_index >= 0:
             for_each_instance(lambda inst_num, mgr, instance: instance._disable_feed_assist(instance._feed_assist_index))
             gcmd.respond_info(
-                "ACE: Feed assist disabled for all instances")
+                tr('ACE: Feed assist disabled for all instances'))
 
         # Refresh Orca lane_data snapshot after print end even when keeping filament loaded
         manager._sync_moonraker_lane_data(force=True, reason="print_end_skip_cut")
@@ -1560,21 +1551,21 @@ def cmd_ACE_HANDLE_PRINT_END(gcmd):
         tool_index = manager.state.get("ace_current_index", -1)
 
         if tool_index < 0:
-            gcmd.respond_info("ACE: No active tool for print end")
+            gcmd.respond_info(tr('ACE: No active tool for print end'))
             return
 
-        gcmd.respond_info(f"ACE: PRINT_END: unloading tool T{tool_index}")
+        gcmd.respond_info(tr('ACE: PRINT_END: unloading tool T{0}', tool_index))
 
         success = manager.smart_unload(tool_index, prepare_toolhead=True)
         if success:
-            gcmd.respond_info(f"ACE: Tool T{tool_index} successfully unloaded")
+            gcmd.respond_info(tr('ACE: Tool T{0} successfully unloaded', tool_index))
             manager.state.set("ace_current_index", -1)
             for_each_instance(lambda inst_num, mgr, instance: instance._disable_feed_assist(instance._feed_assist_index))
         else:
-            gcmd.respond_info(f"ACE: WARNING - Tool T{tool_index} unload may have failed")
+            gcmd.respond_info(tr('ACE: WARNING - Tool T{0} unload may have failed', tool_index))
 
     except Exception as e:
-        gcmd.respond_info(f"ACE: PRINT_END error: {e}")
+        gcmd.respond_info(tr('ACE: PRINT_END error: {0}', e))
     finally:
         # Flush all deferred state changes to disk now that the print is over.
         try:
@@ -1589,19 +1580,19 @@ def cmd_ACE_SMART_LOAD(gcmd):
     """Load all non-empty slots to verification sensor (toolhead) for inventory verification."""
     manager = ace_get_manager(0)
     if not manager.get_ace_global_enabled():
-        gcmd.respond_info("ACE: Global ACE Pro support disabled - smart load ignored")
+        gcmd.respond_info(tr('ACE: Global ACE Pro support disabled - smart load ignored'))
         return
 
-    gcmd.respond_info("ACE: Smart load - cycling all slots to verification sensor")
+    gcmd.respond_info(tr('ACE: Smart load - cycling all slots to verification sensor'))
 
     try:
         success = manager.smart_load()
         if success:
-            gcmd.respond_info("ACE: Smart load succeeded")
+            gcmd.respond_info(tr('ACE: Smart load succeeded'))
         else:
-            gcmd.respond_info("ACE: Smart load failed")
+            gcmd.respond_info(tr('ACE: Smart load failed'))
     except Exception as e:
-        gcmd.respond_info(f"ACE: Smart load error: {e}")
+        gcmd.respond_info(tr('ACE: Smart load error: {0}', e))
 
 
 def cmd_ACE_CHECK_TOOL(gcmd):
@@ -1613,7 +1604,7 @@ def cmd_ACE_CHECK_TOOL(gcmd):
         manager.check_tool(tool)
     except Exception as e:
         raise gcmd.error(f"ACE: {e}")
-    gcmd.respond_info(f"ACE: T{tool} reached the toolhead and is parked")
+    gcmd.respond_info(tr('ACE: T{0} reached the toolhead and is parked', tool))
 
 
 def cmd__ACE_MONITOR_EVENT(gcmd):
@@ -1636,23 +1627,21 @@ def cmd_ACE_CHECK_PRINT_TOOLS(gcmd):
     usable spool; the start macro's first command, so nothing moves first."""
     manager = ace_get_manager(0)
     if not manager.get_ace_global_enabled():
-        gcmd.respond_info("ACE: ACE Pro disabled - print tools not checked")
+        gcmd.respond_info(tr('ACE: ACE Pro disabled - print tools not checked'))
         return
     printer = manager.get_printer()
     sdcard = printer.lookup_object("virtual_sdcard", None)
     path = sdcard.file_path() if sdcard is not None else None
     if path is None:
-        gcmd.respond_info("ACE: no file printing, no tools to check")
+        gcmd.respond_info(tr('ACE: no file printing, no tools to check'))
         return
     reactor = printer.get_reactor()
     used = print_tools.tools_used(path, lambda: reactor.pause(reactor.NOW))
     problems = print_tools.unusable_tools(used)
     if problems:
         details = "; ".join(f"T{tool}: {reason}" for tool, reason in problems)
-        raise gcmd.error(f"ACE: the print uses {print_tools.tool_names(t for t, _ in problems)}"
-                         f" without a usable spool ({details}). Load it and start again")
-    gcmd.respond_info(f"ACE: the print uses {print_tools.tool_names(used) or 'no tool'},"
-                      " each with a usable spool")
+        raise gcmd.error(tr('ACE: the print uses {0} without a usable spool ({1}). Load it and start again', f'{print_tools.tool_names((t for t, _ in problems))}', details))
+    gcmd.respond_info(tr('ACE: the print uses {0}, each with a usable spool', f"{print_tools.tool_names(used) or 'no tool'}"))
 
 
 def toolchange_homing_script(needed_axes, homed_axes):
@@ -1674,10 +1663,9 @@ def cmd_ACE_CHANGE_TOOL(manager, gcmd, tool_index):
             # Ignoring it would let the tool changer record a tool that
             # never loaded.
             raise gcmd.error(
-                f"ACE: Global ACE Pro support disabled - cannot change to "
-                f"T{tool_index}"
+                tr('ACE: Global ACE Pro support disabled - cannot change to T{0}', tool_index)
             )
-        gcmd.respond_info("ACE: Global ACE Pro support disabled - tool change ignored")
+        gcmd.respond_info(tr('ACE: Global ACE Pro support disabled - tool change ignored'))
         return
 
     printer = get_printer()
@@ -1698,9 +1686,9 @@ def cmd_ACE_CHANGE_TOOL(manager, gcmd, tool_index):
                 # gcmd.respond_info(f"ACE: Tool {current_tool} unloaded successfully")
                 manager.state.set("ace_current_index", -1)
             else:
-                gcmd.respond_info(f"ACE: Smart unload of tool {current_tool} failed")
+                gcmd.respond_info(tr('ACE: Smart unload of tool {0} failed', current_tool))
         except Exception as e:
-            gcmd.respond_info(f"ACE: Smart unload error: {e}")
+            gcmd.respond_info(tr('ACE: Smart unload error: {0}', e))
 
         return
 
@@ -1726,15 +1714,15 @@ def cmd_ACE_CHANGE_TOOL(manager, gcmd, tool_index):
                 manager.toolchange_homing_axes, homed_axes)
             if homing is not None:
                 gcode = printer.lookup_object("gcode")
-                gcode.respond_info(f"ACE: Printer not homed, homing now ({homing})...")
+                gcode.respond_info(tr('ACE: Printer not homed, homing now ({0})...', homing))
                 gcode.run_script_from_command(homing)
 
         except Exception as e:
             gcode = printer.lookup_object("gcode")
-            gcode.respond_info(f"ACE: Warning - could not verify homing: {e}")
+            gcode.respond_info(tr('ACE: Warning - could not verify homing: {0}', e))
 
         status = manager.perform_tool_change(current_tool, tool_index)
-        printer.lookup_object("gcode").respond_info(f"ACE: perform_tool_change result status: {status}")
+        printer.lookup_object("gcode").respond_info(tr('ACE: perform_tool_change result status: {0}', status))
         printer.lookup_object("gcode").run_script_from_command("SET_IDLE_TIMEOUT")
         printer.lookup_object("gcode").respond_info(status)
 
@@ -1816,23 +1804,22 @@ def cmd_ACE_CHANGE_TOOL(manager, gcmd, tool_index):
             f"SET_GCODE_VARIABLE MACRO=_ACE_STATE VARIABLE=active VALUE={active_tool}"
         )
 
-        gcode.respond_info(f"ACE: Tool change to T{tool_index} FAILED: {e}")
+        gcode.respond_info(tr('ACE: Tool change to T{0} FAILED: {1}', tool_index, e))
         if is_printing:
             if active_tool == tool_index:
                 gcode.respond_info(
-                    f"ACE: State updated - current tool marked as T{tool_index} (failed load, print recovery)"
+                    tr('ACE: State updated - current tool marked as T{0} (failed load, print recovery)', tool_index)
                 )
             else:
                 gcode.respond_info(
-                    f"ACE: State preserved - current tool remains T{active_tool} "
-                    f"(failed before unload, previous tool still loaded)"
+                    tr('ACE: State preserved - current tool remains T{0} (failed before unload, previous tool still loaded)', active_tool)
                 )
         else:
             if active_tool == -1 and filament_pos == FILAMENT_STATE_BOWDEN:
-                gcode.respond_info("ACE: State updated - no active tool (idle/startup failure after unload)")
+                gcode.respond_info(tr('ACE: State updated - no active tool (idle/startup failure after unload)'))
             else:
                 gcode.respond_info(
-                    f"ACE: State preserved - current tool remains T{active_tool} (idle/startup failure)"
+                    tr('ACE: State preserved - current tool remains T{0} (idle/startup failure)', active_tool)
                 )
 
         # During G9111: startup_toolchange=1 -> raise exception to abort macro
@@ -1847,43 +1834,41 @@ def cmd_ACE_CHANGE_TOOL(manager, gcmd, tool_index):
             # pause and prompt of ours would run beside it, and no RESUME
             # of ours follows to use ace_target_index.
             manager.state.set("ace_target_index", -1)
-            raise gcmd.error(f"Tool change to T{tool_index} failed: {str(e)}")
+            raise gcmd.error(tr('Tool change to T{0} failed: {1}', tool_index, f'{str(e)}'))
 
         if is_printing and not is_startup:
             gcode.run_script_from_command('PAUSE')
 
             try:
                 gcode.run_script_from_command(
-                    'RESPOND TYPE=command MSG="action:prompt_begin Tool Change Failed"'
+                    'RESPOND TYPE=command MSG="action:prompt_begin ' + tr('Tool Change Failed') + '"'
                 )
 
                 error_text = str(e).split('\n')[0].replace('"', '\\"')
-                prompt_text = f"Tool change to T{tool_index} failed! Error: {error_text}"
+                prompt_text = tr('Tool change to T{0} failed! Error: {1}', tool_index, error_text)
 
                 gcode.run_script_from_command(
                     f'RESPOND TYPE=command MSG="action:prompt_text {prompt_text}"'
                 )
 
                 gcode.run_script_from_command(
-                    f'RESPOND TYPE=command MSG="action:prompt_button Retry T{tool_index}|ACE_CHANGE_TOOL TOOL={tool_index}|primary"'
+                    'RESPOND TYPE=command MSG="action:prompt_button ' + tr('Retry T{0}', tool_index) + '|ACE_CHANGE_TOOL TOOL={0}|primary"'.format(tool_index)
                 )
 
                 gcode.run_script_from_command(
-                    'RESPOND TYPE=command MSG="action:prompt_button Extrude 100mm|'
-                    '_EXTRUDE LENGTH=100 SPEED=300|secondary"'
+                    'RESPOND TYPE=command MSG="action:prompt_button ' + tr('Extrude 100mm') + '|_EXTRUDE LENGTH=100 SPEED=300|secondary"'
                 )
 
                 gcode.run_script_from_command(
-                    'RESPOND TYPE=command MSG="action:prompt_button Retract 100mm|'
-                    '_RETRACT LENGTH=100 SPEED=300|secondary"'
+                    'RESPOND TYPE=command MSG="action:prompt_button ' + tr('Retract 100mm') + '|_RETRACT LENGTH=100 SPEED=300|secondary"'
                 )
 
                 gcode.run_script_from_command(
-                    'RESPOND TYPE=command MSG="action:prompt_footer_button Resume|RESUME|primary"'
+                    'RESPOND TYPE=command MSG="action:prompt_footer_button ' + tr('Resume') + '|RESUME|primary"'
                 )
 
                 gcode.run_script_from_command(
-                    'RESPOND TYPE=command MSG="action:prompt_footer_button Cancel Print|CANCEL_PRINT|error"'
+                    'RESPOND TYPE=command MSG="action:prompt_footer_button ' + tr('Cancel Print') + '|CANCEL_PRINT|error"'
                 )
 
                 gcode.run_script_from_command(
@@ -1891,7 +1876,7 @@ def cmd_ACE_CHANGE_TOOL(manager, gcmd, tool_index):
                 )
 
             except Exception as dialog_error:
-                gcode.respond_info(f"Failed to show error dialog: {dialog_error}")
+                gcode.respond_info(tr('Failed to show error dialog: {0}', dialog_error))
 
             # A failure while print_stats still reports PAUSED means this
             # toolchange was issued by a resume-in-flight (the RESUME macro
@@ -1903,8 +1888,7 @@ def cmd_ACE_CHANGE_TOOL(manager, gcmd, tool_index):
             # above stays up and the printer stays paused.
             if print_state == 'paused':
                 raise gcmd.error(
-                    f"Tool change to T{tool_index} failed - aborting resume, "
-                    f"printer stays paused. Use the prompt to retry or cancel."
+                    tr('Tool change to T{0} failed - aborting resume, printer stays paused. Use the prompt to retry or cancel.', tool_index)
                 )
         else:
             # No RESUME cycle will follow this failure (idle/manual toolchange,
@@ -1921,15 +1905,15 @@ def cmd_ACE_CHANGE_TOOL(manager, gcmd, tool_index):
 
             if is_startup:
                 gcode.respond_info(
-                    "ACE: Initial toolchange failed, cancel print and switching extruder heater off"
+                    tr('ACE: Initial toolchange failed, cancel print and switching extruder heater off')
                 )
                 raise gcmd.error(
-                    f"Tool change to T{tool_index} failed during startup: {str(e)}"
+                    tr('Tool change to T{0} failed during startup: {1}', tool_index, f'{str(e)}')
                 )
 
             # Plain idle/manual toolchange - no print is running, nothing to cancel
-            gcode.respond_info("ACE: Toolchange failed, switching extruder heater off")
-            raise gcmd.error(f"Tool change to T{tool_index} failed: {str(e)}")
+            gcode.respond_info(tr('ACE: Toolchange failed, switching extruder heater off'))
+            raise gcmd.error(tr('Tool change to T{0} failed: {1}', tool_index, f'{str(e)}'))
 
 
 def cmd_ACE_SET_RETRACT_SPEED(gcmd):
@@ -1938,17 +1922,17 @@ def cmd_ACE_SET_RETRACT_SPEED(gcmd):
     speed = gcmd.get_float("SPEED")
 
     if not (0 <= slot < ace.SLOT_COUNT):
-        raise gcmd.error(f"Invalid slot {slot}")
+        raise gcmd.error(tr('Invalid slot {0}', slot))
     if speed <= 0:
-        raise gcmd.error(f"SPEED must be positive, got {speed}")
+        raise gcmd.error(tr('SPEED must be positive, got {0}', speed))
 
     if ace._change_retract_speed(slot, speed):
         gcmd.respond_info(
-            f"ACE[{ace.instance_num}]: Retract speed updated to {speed}mm/s on slot {slot}"
+            tr('ACE[{0}]: Retract speed updated to {1}mm/s on slot {2}', ace.instance_num, speed, slot)
         )
     else:
         gcmd.respond_info(
-            f"ACE[{ace.instance_num}]: Retract speed update to {speed}mm/s on slot {slot} failed"
+            tr('ACE[{0}]: Retract speed update to {1}mm/s on slot {2} failed', ace.instance_num, speed, slot)
         )
 
 
@@ -1958,17 +1942,17 @@ def cmd_ACE_SET_FEED_SPEED(gcmd):
     speed = gcmd.get_float("SPEED")
 
     if not (0 <= slot < ace.SLOT_COUNT):
-        raise gcmd.error(f"Invalid slot {slot}")
+        raise gcmd.error(tr('Invalid slot {0}', slot))
     if speed <= 0:
-        raise gcmd.error(f"SPEED must be positive, got {speed}")
+        raise gcmd.error(tr('SPEED must be positive, got {0}', speed))
 
     if ace._change_feed_speed(slot, speed):
         gcmd.respond_info(
-            f"ACE[{ace.instance_num}]: Feed speed updated to {speed}mm/s on slot {slot}"
+            tr('ACE[{0}]: Feed speed updated to {1}mm/s on slot {2}', ace.instance_num, speed, slot)
         )
     else:
         gcmd.respond_info(
-            f"ACE[{ace.instance_num}]: Feed speed update to {speed}mm/s on slot {slot} failed"
+            tr('ACE[{0}]: Feed speed update to {1}mm/s on slot {2} failed', ace.instance_num, speed, slot)
         )
 
 
@@ -1976,65 +1960,65 @@ def cmd_ACE_DEBUG_SENSORS(gcmd):
     """Debug: Print all sensor states (toolhead, RDM, path-free) - sensors are shared across all ACE instances."""
     try:
         if not INSTANCE_MANAGERS:
-            gcmd.respond_info("ACE: No instances configured")
+            gcmd.respond_info(tr('ACE: No instances configured'))
             return
 
-        gcmd.respond_info("=== Printer Filament Sensor Debug Info ===")
+        gcmd.respond_info(tr('=== Printer Filament Sensor Debug Info ==='))
 
         # Get any manager - sensors are shared across all instances
         manager = list(INSTANCE_MANAGERS.values())[0]
 
         try:
             toolhead_state = manager.get_switch_state(SENSOR_TOOLHEAD)
-            state_str = "TRIGGERED" if toolhead_state else "CLEAR"
-            gcmd.respond_info(f"Toolhead Sensor: {state_str}")
+            state_str = tr("TRIGGERED") if toolhead_state else tr("CLEAR")
+            gcmd.respond_info(tr('Toolhead Sensor: {0}', state_str))
         except Exception as e:
-            gcmd.respond_info(f"Toolhead Sensor: ERROR - {e}")
+            gcmd.respond_info(tr('Toolhead Sensor: ERROR - {0}', e))
 
         if manager.has_rdm_sensor():
             try:
                 rdm_state = manager.get_switch_state(SENSOR_RDM)
-                state_str = "TRIGGERED" if rdm_state else "CLEAR"
-                gcmd.respond_info(f"RDM Sensor: {state_str}")
+                state_str = tr("TRIGGERED") if rdm_state else tr("CLEAR")
+                gcmd.respond_info(tr('RDM Sensor: {0}', state_str))
             except Exception as e:
-                gcmd.respond_info(f"RDM Sensor: ERROR - {e}")
+                gcmd.respond_info(tr('RDM Sensor: ERROR - {0}', e))
 
         try:
             path_free = manager.is_filament_path_free()
-            state_str = "YES" if path_free else "NO"
-            gcmd.respond_info(f"Path Free: {state_str}")
+            state_str = tr("YES") if path_free else tr("NO")
+            gcmd.respond_info(tr('Path Free: {0}', state_str))
         except Exception as e:
-            gcmd.respond_info(f"Path Free: ERROR - {e}")
+            gcmd.respond_info(tr('Path Free: ERROR - {0}', e))
 
-        gcmd.respond_info("\n=== End Sensor Debug ===")
+        gcmd.respond_info(tr('\n=== End Sensor Debug ==='))
 
     except Exception as e:
-        gcmd.respond_info(f"ACE_DEBUG_SENSORS error: {e}")
+        gcmd.respond_info(tr('ACE_DEBUG_SENSORS error: {0}', e))
 
 
 def cmd_ACE_DEBUG_STATE(gcmd):
     """Debug: Print manager and instance state information for all instances."""
     try:
         if not INSTANCE_MANAGERS:
-            gcmd.respond_info("ACE: No instances configured")
+            gcmd.respond_info(tr('ACE: No instances configured'))
             return
 
-        gcmd.respond_info("=== ACE State Debug Info ===")
-        gcmd.respond_info(f"ACEPRO driver: {get_driver_version()}")
+        gcmd.respond_info(tr('=== ACE State Debug Info ==='))
+        gcmd.respond_info(tr('ACEPRO driver: {0}', f'{get_driver_version()}'))
 
         def debug_instance_state(instance_num, mgr, instance):
-            gcmd.respond_info(f"\nACE Manager[{instance_num}]:")
+            gcmd.respond_info(tr('\nACE Manager[{0}]:', instance_num))
 
             try:
-                gcmd.respond_info(f"  ACE Count: {mgr.ace_count}")
+                gcmd.respond_info(tr('  ACE Count: {0}', mgr.ace_count))
                 runout_active = mgr.runout_monitor.runout_detection_active
-                gcmd.respond_info(f"  Runout Detection: {runout_active}")
+                gcmd.respond_info(tr('  Runout Detection: {0}', runout_active))
                 current_index = mgr.state.get("ace_current_index", -1)
                 target_index = mgr.state.get("ace_target_index", -1)
-                gcmd.respond_info(f"  Current Tool Index: {current_index}")
-                gcmd.respond_info(f"  Target Tool Index: {target_index}")
+                gcmd.respond_info(tr('  Current Tool Index: {0}', current_index))
+                gcmd.respond_info(tr('  Target Tool Index: {0}', target_index))
             except Exception as e:
-                gcmd.respond_info(f"  Manager state ERROR: {e}")
+                gcmd.respond_info(tr('  Manager state ERROR: {0}', e))
 
             try:
                 if hasattr(mgr, "instances"):
@@ -2043,61 +2027,61 @@ def cmd_ACE_DEBUG_STATE(gcmd):
                             inst_num = inst.instance_num
                         else:
                             inst_num = "?"
-                        gcmd.respond_info(f"\n  Instance[{inst_num}]:")
+                        gcmd.respond_info(tr('\n  Instance[{0}]:', inst_num))
 
                         try:
                             if hasattr(inst, "tool_offset"):
                                 offset = inst.tool_offset
-                                gcmd.respond_info(f"    Tool: T{offset}-T{offset + 3}")
+                                gcmd.respond_info(tr('    Tool: T{0}-T{1}', offset, f'{offset + 3}'))
                         except Exception:
                             pass
 
                         try:
                             if hasattr(inst, "current_slot"):
                                 slot = inst.current_slot
-                                gcmd.respond_info(f"    Current Slot: {slot}")
+                                gcmd.respond_info(tr('    Current Slot: {0}', slot))
                         except Exception:
                             pass
 
                         try:
                             if hasattr(inst, "is_connected"):
                                 connected = inst.is_connected
-                                gcmd.respond_info(f"    Connected: {connected}")
+                                gcmd.respond_info(tr('    Connected: {0}', connected))
                         except Exception:
                             pass
 
                         try:
                             if hasattr(inst, "inventory"):
                                 loaded = sum(1 for item in inst.inventory if item and item.get("status") == "loaded")
-                                gcmd.respond_info(f"    Inventory: {loaded}/4 loaded")
+                                gcmd.respond_info(tr('    Inventory: {0}/4 loaded', loaded))
                         except Exception:
                             pass
 
             except Exception as e:
-                gcmd.respond_info(f"  Instance ERROR: {e}")
+                gcmd.respond_info(tr('  Instance ERROR: {0}', e))
 
         for_each_instance(debug_instance_state)
 
-        gcmd.respond_info("\n=== End State Debug ===")
+        gcmd.respond_info(tr('\n=== End State Debug ==='))
 
     except Exception as e:
-        gcmd.respond_info(f"ACE_DEBUG_STATE error: {e}")
+        gcmd.respond_info(tr('ACE_DEBUG_STATE error: {0}', e))
 
 
 def _set_rfid_sync_for_instance_or_all(gcmd, enabled):
     """Helper: Set RFID sync state for specific instance or all instances."""
     instance_num = gcmd.get_int("INSTANCE", None)
-    state_name = "ENABLED" if enabled else "DISABLED"
+    state_name = tr("ENABLED") if enabled else tr("DISABLED")
 
     if instance_num is not None:
         if instance_num not in INSTANCE_MANAGERS:
-            gcmd.respond_info(f"ERROR: Instance {instance_num} not found")
+            gcmd.respond_info(tr('ERROR: Instance {0} not found', instance_num))
             return
 
         manager = INSTANCE_MANAGERS[instance_num]
         instance = manager.instances[instance_num]
         instance.rfid_inventory_sync_enabled = enabled
-        gcmd.respond_info(f"ACE[{instance_num}]: RFID inventory sync {state_name}")
+        gcmd.respond_info(tr('ACE[{0}]: RFID inventory sync {1}', instance_num, state_name))
     else:
         count = 0
 
@@ -2107,7 +2091,7 @@ def _set_rfid_sync_for_instance_or_all(gcmd, enabled):
             count += 1
 
         for_each_instance(set_rfid)
-        gcmd.respond_info(f"ACE: RFID inventory sync {state_name} for all {count} instances")
+        gcmd.respond_info(tr('ACE: RFID inventory sync {0} for all {1} instances', state_name, count))
 
 
 def cmd_ACE_ENABLE_RFID_SYNC(gcmd):
@@ -2115,7 +2099,7 @@ def cmd_ACE_ENABLE_RFID_SYNC(gcmd):
     try:
         _set_rfid_sync_for_instance_or_all(gcmd, True)
     except Exception as e:
-        gcmd.respond_info(f"ACE_ENABLE_RFID_SYNC error: {e}")
+        gcmd.respond_info(tr('ACE_ENABLE_RFID_SYNC error: {0}', e))
 
 
 def cmd_ACE_DISABLE_RFID_SYNC(gcmd):
@@ -2123,7 +2107,7 @@ def cmd_ACE_DISABLE_RFID_SYNC(gcmd):
     try:
         _set_rfid_sync_for_instance_or_all(gcmd, False)
     except Exception as e:
-        gcmd.respond_info(f"ACE_DISABLE_RFID_SYNC error: {e}")
+        gcmd.respond_info(tr('ACE_DISABLE_RFID_SYNC error: {0}', e))
 
 
 def cmd_ACE_RFID_SYNC_STATUS(gcmd):
@@ -2133,24 +2117,24 @@ def cmd_ACE_RFID_SYNC_STATUS(gcmd):
 
         if instance_num is not None:
             if instance_num not in INSTANCE_MANAGERS:
-                gcmd.respond_info(f"ERROR: Instance {instance_num} not found")
+                gcmd.respond_info(tr('ERROR: Instance {0} not found', instance_num))
                 return
 
             manager = INSTANCE_MANAGERS[instance_num]
             instance = manager.instances[instance_num]
-            status = "ENABLED" if instance.rfid_inventory_sync_enabled else "DISABLED"
-            gcmd.respond_info(f"ACE[{instance_num}]: RFID inventory sync is {status}")
+            status = tr("ENABLED") if instance.rfid_inventory_sync_enabled else tr("DISABLED")
+            gcmd.respond_info(tr('ACE[{0}]: RFID inventory sync is {1}', instance_num, status))
         else:
-            gcmd.respond_info("=== ACE RFID Inventory Sync Status ===")
+            gcmd.respond_info(tr('=== ACE RFID Inventory Sync Status ==='))
 
             def show_rfid_status(inst_num, manager, instance):
-                status = "ENABLED" if instance.rfid_inventory_sync_enabled else "DISABLED"
-                gcmd.respond_info(f"  Instance {inst_num}: {status}")
+                status = tr("ENABLED") if instance.rfid_inventory_sync_enabled else tr("DISABLED")
+                gcmd.respond_info(tr('  Instance {0}: {1}', inst_num, status))
 
             for_each_instance(show_rfid_status)
 
     except Exception as e:
-        gcmd.respond_info(f"ACE_RFID_SYNC_STATUS error: {e}")
+        gcmd.respond_info(tr('ACE_RFID_SYNC_STATUS error: {0}', e))
 
 
 def cmd_ACE_DEBUG_INJECT_SENSOR_STATE(gcmd):
@@ -2160,14 +2144,14 @@ def cmd_ACE_DEBUG_INJECT_SENSOR_STATE(gcmd):
 
         if gcmd.get_int("RESET", 0):
             manager._sensor_override = None
-            gcmd.respond_info("ACE: Sensor override DISABLED - using real sensors")
+            gcmd.respond_info(tr('ACE: Sensor override DISABLED - using real sensors'))
             return
 
         toolhead = gcmd.get_int("TOOLHEAD", None)
         rdm = gcmd.get_int("RDM", None)
 
         if toolhead is None and rdm is None:
-            gcmd.respond_info("ACE: No sensor state specified. Use TOOLHEAD=0/1, RDM=0/1, or RESET=1")
+            gcmd.respond_info(tr('ACE: No sensor state specified. Use TOOLHEAD=0/1, RDM=0/1, or RESET=1'))
             return
 
         override = {
@@ -2186,12 +2170,12 @@ def cmd_ACE_DEBUG_INJECT_SENSOR_STATE(gcmd):
             else:
                 return "NOT SET"
 
-        gcmd.respond_info("ACE: Sensor override ENABLED:")
-        gcmd.respond_info(f"  Toolhead: {format_sensor_state(SENSOR_TOOLHEAD)}")
+        gcmd.respond_info(tr('ACE: Sensor override ENABLED:'))
+        gcmd.respond_info(tr('  Toolhead: {0}', f'{format_sensor_state(SENSOR_TOOLHEAD)}'))
         gcmd.respond_info(f"  RDM: {format_sensor_state(SENSOR_RDM)}")
 
     except Exception as e:
-        gcmd.respond_info(f"ACE_DEBUG_INJECT_SENSOR_STATE error: {e}")
+        gcmd.respond_info(tr('ACE_DEBUG_INJECT_SENSOR_STATE error: {0}', e))
 
 
 def cmd_ACE_SET_ENDLESS_SPOOL_MODE(gcmd):
@@ -2201,17 +2185,17 @@ def cmd_ACE_SET_ENDLESS_SPOOL_MODE(gcmd):
         valid_modes = {"exact": "EXACT", "material": "MATERIAL", "next": "NEXT READY"}
 
         if mode not in valid_modes:
-            gcmd.respond_info("ACE: Invalid mode. Use MODE=exact, MODE=material, or MODE=next")
+            gcmd.respond_info(tr('ACE: Invalid mode. Use MODE=exact, MODE=material, or MODE=next'))
             return
 
         manager = ace_get_manager(0)
         manager.state.set_and_save(
             "ace_endless_spool_match_mode", mode
         )
-        gcmd.respond_info(f"ACE: Endless spool mode set to: {valid_modes[mode]}")
+        gcmd.respond_info(tr('ACE: Endless spool mode set to: {0}', valid_modes[mode]))
 
     except Exception as e:
-        gcmd.respond_info(f"ACE_SET_ENDLESS_SPOOL_MODE error: {e}")
+        gcmd.respond_info(tr('ACE_SET_ENDLESS_SPOOL_MODE error: {0}', e))
 
 
 def cmd_ACE_GET_ENDLESS_SPOOL_MODE(gcmd):
@@ -2221,10 +2205,10 @@ def cmd_ACE_GET_ENDLESS_SPOOL_MODE(gcmd):
         mode = manager.state.get("ace_endless_spool_match_mode", "exact")
         mode_display = {"exact": "EXACT", "material": "MATERIAL", "next": "NEXT READY"}.get(mode, "EXACT")
 
-        gcmd.respond_info(f"ACE: Endless spool mode: {mode_display}")
+        gcmd.respond_info(tr('ACE: Endless spool mode: {0}', mode_display))
 
     except Exception as e:
-        gcmd.respond_info(f"ACE_GET_ENDLESS_SPOOL_MODE error: {e}")
+        gcmd.respond_info(tr('ACE_GET_ENDLESS_SPOOL_MODE error: {0}', e))
 
 
 def cmd_ACE_CHANGE_TOOL_WRAPPER(gcmd):
@@ -2237,7 +2221,7 @@ def cmd_ACE_CHANGE_TOOL_WRAPPER(gcmd):
         # The caller (a T<n> macro, a printer-side tool changer, the start
         # sequence) has to see the failure; converted, as any other
         # exception escaping a G-code command shuts Klipper down.
-        raise gcmd.error(f"ACE_CHANGE_TOOL error: {e}")
+        raise gcmd.error(tr('ACE_CHANGE_TOOL error: {0}', e))
 
 
 def cmd_ACE_FULL_UNLOAD(gcmd):
@@ -2258,8 +2242,8 @@ def cmd_ACE_FULL_UNLOAD(gcmd):
             filament_pos = manager.state.get("ace_filament_pos", FILAMENT_STATE_BOWDEN)
 
             # Full unload all non-empty slots across all instances
-            gcmd.respond_info("ACE: Full unload ALL - processing all non-empty slots")
-            gcmd.respond_info(f"ACE: Current tool: T{current_tool_index}, Position: {filament_pos}")
+            gcmd.respond_info(tr('ACE: Full unload ALL - processing all non-empty slots'))
+            gcmd.respond_info(tr('ACE: Current tool: T{0}, Position: {1}', current_tool_index, filament_pos))
 
             total_slots = 0
             success_count = 0
@@ -2269,7 +2253,7 @@ def cmd_ACE_FULL_UNLOAD(gcmd):
             def unload_instance_slots(instance_num, mgr, instance):
                 nonlocal total_slots, success_count
 
-                gcmd.respond_info(f"\nACE[{instance_num}]: Checking slots...")
+                gcmd.respond_info(tr('\nACE[{0}]: Checking slots...', instance_num))
 
                 for local_slot in range(instance.SLOT_COUNT):
                     slot_status = instance.inventory[local_slot].get("status", "empty")
@@ -2278,7 +2262,7 @@ def cmd_ACE_FULL_UNLOAD(gcmd):
                     # Skip if slot is empty
                     if slot_status == "empty":
                         gcmd.respond_info(
-                            f"  T{tool_num} (slot {local_slot}): Empty, skipping"
+                            tr('  T{0} (slot {1}): Empty, skipping', tool_num, local_slot)
                         )
                         continue
 
@@ -2286,13 +2270,13 @@ def cmd_ACE_FULL_UNLOAD(gcmd):
                     if tool_num == current_tool_index and filament_pos == FILAMENT_STATE_NOZZLE:
                         skipped_slots.append(f"T{tool_num}")
                         gcmd.respond_info(
-                            f"  T{tool_num} (slot {local_slot}): Currently loaded at nozzle, skipping"
+                            tr('  T{0} (slot {1}): Currently loaded at nozzle, skipping', tool_num, local_slot)
                         )
                         continue
 
                     total_slots += 1
                     gcmd.respond_info(
-                        f"  T{tool_num} (slot {local_slot}): Status '{slot_status}', unloading..."
+                        tr("  T{0} (slot {1}): Status '{2}', unloading...", tool_num, local_slot, slot_status)
                     )
 
                     try:
@@ -2301,33 +2285,33 @@ def cmd_ACE_FULL_UNLOAD(gcmd):
                         if success:
                             success_count += 1
                             gcmd.respond_info(
-                                f"  T{tool_num} (slot {local_slot}): ✓ Successfully unloaded"
+                                tr('  T{0} (slot {1}): ✓ Successfully unloaded', tool_num, local_slot)
                             )
                         else:
                             failed_slots.append(f"T{tool_num}")
                             gcmd.respond_info(
-                                f"  T{tool_num} (slot {local_slot}): ✗ Unload failed or incomplete"
+                                tr('  T{0} (slot {1}): ✗ Unload failed or incomplete', tool_num, local_slot)
                             )
 
                     except Exception as e:
                         failed_slots.append(f"T{tool_num}")
                         gcmd.respond_info(
-                            f"  T{tool_num} (slot {local_slot}): ✗ Error: {e}"
+                            tr('  T{0} (slot {1}): ✗ Error: {2}', tool_num, local_slot, e)
                         )
 
             for_each_instance(unload_instance_slots)
 
-            gcmd.respond_info("\n=== Full Unload ALL Summary ===")
-            gcmd.respond_info(f"Total slots processed: {total_slots}")
-            gcmd.respond_info(f"Successfully unloaded: {success_count}")
+            gcmd.respond_info(tr('\n=== Full Unload ALL Summary ==='))
+            gcmd.respond_info(tr('Total slots processed: {0}', total_slots))
+            gcmd.respond_info(tr('Successfully unloaded: {0}', success_count))
 
             if skipped_slots:
-                gcmd.respond_info(f"Skipped (loaded at nozzle): {len(skipped_slots)} ({', '.join(skipped_slots)})")
+                gcmd.respond_info(tr('Skipped (loaded at nozzle): {0} ({1})', f'{len(skipped_slots)}', f"{', '.join(skipped_slots)}"))
 
             if failed_slots:
-                gcmd.respond_info(f"Failed: {len(failed_slots)} ({', '.join(failed_slots)})")
+                gcmd.respond_info(tr('Failed: {0} ({1})', f'{len(failed_slots)}', f"{', '.join(failed_slots)}"))
             else:
-                gcmd.respond_info("Failed: 0")
+                gcmd.respond_info(tr('Failed: 0'))
 
             manager.state.flush()
             return
@@ -2338,18 +2322,18 @@ def cmd_ACE_FULL_UNLOAD(gcmd):
             tool = manager.state.get("ace_current_index", -1)
 
         if tool < 0:
-            raise gcmd.error("No tool specified and no current tool set. Use TOOL=<index> or TOOL=ALL")
+            raise gcmd.error(tr('No tool specified and no current tool set. Use TOOL=<index> or TOOL=ALL'))
 
         success = manager.full_unload_slot(tool)
         manager.state.flush()
 
         if success:
-            gcmd.respond_info(f"ACE: Tool {tool} fully unloaded")
+            gcmd.respond_info(tr('ACE: Tool {0} fully unloaded', tool))
         else:
-            gcmd.respond_info(f"ACE: Tool {tool} full unload failed or incomplete")
+            gcmd.respond_info(tr('ACE: Tool {0} full unload failed or incomplete', tool))
 
     except Exception as e:
-        gcmd.respond_info(f"ACE_FULL_UNLOAD error: {e}")
+        gcmd.respond_info(tr('ACE_FULL_UNLOAD error: {0}', e))
 
 
 def cmd_ACE_SHOW_INSTANCE_CONFIG(gcmd):
@@ -2360,15 +2344,15 @@ def cmd_ACE_SHOW_INSTANCE_CONFIG(gcmd):
         if instance_num is not None:
             # Show config for specific instance
             if instance_num not in INSTANCE_MANAGERS:
-                gcmd.respond_info(f"ERROR: Instance {instance_num} not found")
+                gcmd.respond_info(tr('ERROR: Instance {0} not found', instance_num))
                 return
 
             manager = INSTANCE_MANAGERS[instance_num]
             instance = manager.instances[instance_num]
 
-            gcmd.respond_info(f"=== ACE[{instance_num}] Configuration ===")
-            gcmd.respond_info(f"Tool Range: T{instance.tool_offset}-T{instance.tool_offset + 3}")
-            gcmd.respond_info("\nOverridable Parameters:")
+            gcmd.respond_info(tr('=== ACE[{0}] Configuration ===', instance_num))
+            gcmd.respond_info(tr('Tool Range: T{0}-T{1}', instance.tool_offset, f'{instance.tool_offset + 3}'))
+            gcmd.respond_info(tr('\nOverridable Parameters:'))
 
             missing_params = []
             for param in OVERRIDABLE_PARAMS:
@@ -2397,15 +2381,15 @@ def cmd_ACE_SHOW_INSTANCE_CONFIG(gcmd):
                     gcmd.respond_info(f"  {param:40s}: {value_str}{unit_str}")
                 else:
                     missing_params.append(param)
-                    gcmd.respond_info(f"  {param:40s}: ⚠ NOT SET (missing from instance)")
+                    gcmd.respond_info(tr('  {0}: ⚠ NOT SET (missing from instance)', f'{param:40s}'))
 
             if missing_params:
-                gcmd.respond_info(f"\n⚠ WARNING: {len(missing_params)} parameters missing from instance:")
+                gcmd.respond_info(tr('\n⚠ WARNING: {0} parameters missing from instance:', f'{len(missing_params)}'))
                 gcmd.respond_info(f"  {', '.join(missing_params)}")
-                gcmd.respond_info("  These should be added to AceInstance.__init__()")
+                gcmd.respond_info(tr('  These should be added to AceInstance.__init__()'))
 
             # Show non-overridable settings
-            gcmd.respond_info("\nNon-Overridable Settings:")
+            gcmd.respond_info(tr('\nNon-Overridable Settings:'))
             gcmd.respond_info(f"  {'baud':40s}: {instance.baud}")
             gcmd.respond_info(
                 f"  {'filament_runout_sensor_name_rdm':40s}: {instance.filament_runout_sensor_name_rdm}"
@@ -2422,7 +2406,7 @@ def cmd_ACE_SHOW_INSTANCE_CONFIG(gcmd):
 
         else:
             # Show config for all instances (compare values)
-            gcmd.respond_info("=== ACE Configuration Comparison (All Instances) ===")
+            gcmd.respond_info(tr('=== ACE Configuration Comparison (All Instances) ==='))
 
             missing_all = []
             for param in OVERRIDABLE_PARAMS:
@@ -2470,7 +2454,7 @@ def cmd_ACE_SHOW_INSTANCE_CONFIG(gcmd):
                         unit = ""
 
                     unit_str = f" {unit}" if unit else ""
-                    gcmd.respond_info(f"{param:40s}: {value_str}{unit_str} (all instances)")
+                    gcmd.respond_info(tr('{0}: {1}{2} (all instances)', f'{param:40s}', value_str, unit_str))
 
                 else:
                     # Different values - show per instance
@@ -2498,18 +2482,18 @@ def cmd_ACE_SHOW_INSTANCE_CONFIG(gcmd):
                                 unit = ""
 
                             unit_str = f" {unit}" if unit else ""
-                            gcmd.respond_info(f"  Instance {inst_num}: {value_str}{unit_str}")
+                            gcmd.respond_info(tr('  Instance {0}: {1}{2}', inst_num, value_str, unit_str))
                         else:
-                            gcmd.respond_info(f"  Instance {inst_num}: ⚠ NOT SET")
+                            gcmd.respond_info(tr('  Instance {0}: ⚠ NOT SET', inst_num))
 
                     for_each_instance(show_instance_value)
 
             if missing_all:
-                gcmd.respond_info(f"\n⚠ WARNING: {len(missing_all)} parameters missing from ALL instances:")
+                gcmd.respond_info(tr('\n⚠ WARNING: {0} parameters missing from ALL instances:', f'{len(missing_all)}'))
                 for param in missing_all:
-                    gcmd.respond_info(f"  {param:40s}: ⚠ NOT SET (add to AceInstance.__init__)")
+                    gcmd.respond_info(tr('  {0}: ⚠ NOT SET (add to AceInstance.__init__)', f'{param:40s}'))
 
-            gcmd.respond_info("\n=== Non-Overridable Settings (Instance 0) ===")
+            gcmd.respond_info(tr('\n=== Non-Overridable Settings (Instance 0) ==='))
             manager = INSTANCE_MANAGERS[0]
             instance = manager.instances[0]
             gcmd.respond_info(f"  {'baud':40s}: {instance.baud}")
@@ -2527,7 +2511,7 @@ def cmd_ACE_SHOW_INSTANCE_CONFIG(gcmd):
     except Exception as e:
         import traceback
         traceback.print_exc()
-        gcmd.respond_info(f"ACE_SHOW_INSTANCE_CONFIG error: {e}")
+        gcmd.respond_info(tr('ACE_SHOW_INSTANCE_CONFIG error: {0}', e))
 
 
 def cmd_ACE_FLUSH(gcmd):
@@ -2535,9 +2519,9 @@ def cmd_ACE_FLUSH(gcmd):
     manager = ace_get_manager(0)
     if manager.state.has_pending:
         manager.state.flush()
-        gcmd.respond_info("ACE: Pending state flushed to disk")
+        gcmd.respond_info(tr('ACE: Pending state flushed to disk'))
     else:
-        gcmd.respond_info("ACE: No pending state to flush")
+        gcmd.respond_info(tr('ACE: No pending state to flush'))
 
 
 def resolve_firmware_path(file_param, config_file):
@@ -2554,7 +2538,7 @@ def resolve_firmware_path(file_param, config_file):
 def cmd_ACE_FIRMWARE_UPDATE(gcmd):
     """Flash an ACE2 box. INSTANCE= FILE=ACE2_V<x.y.z>_<date>.bin, CONFIRM=1 to flash."""
     if "INSTANCE" not in gcmd.get_command_parameters():
-        raise gcmd.error("ACE_FIRMWARE_UPDATE needs INSTANCE=<n>: it never picks a box itself")
+        raise gcmd.error(tr('ACE_FIRMWARE_UPDATE needs INSTANCE=<n>: it never picks a box itself'))
     ace = ace_get_instance(gcmd)
     config_file = get_printer().get_start_args().get("config_file", "")
     path = resolve_firmware_path(gcmd.get("FILE"), config_file)
@@ -2568,19 +2552,16 @@ def cmd_ACE_FIRMWARE_UPDATE(gcmd):
         raise gcmd.error(f"ACE_FIRMWARE_UPDATE: ACE[{ace.instance_num}]: {refusal}")
     running = ace2_ota.Ace2FirmwareUpdater.active()
     if running is not None:
-        raise gcmd.error(f"ACE_FIRMWARE_UPDATE: already flashing ({running.image.version})")
+        raise gcmd.error(tr('ACE_FIRMWARE_UPDATE: already flashing ({0})', running.image.version))
 
     device_info = getattr(ace.serial_mgr, "device_info", None) or {}
     current = device_info.get("version") or "unknown"
     gcmd.respond_info(
-        f"ACE[{ace.instance_num}]: firmware {current} -> {image.version} "
-        f"(built {image.build_date}, {image.size} bytes, crc16 0x{image.crc:04X}, "
-        f"{path})"
+        tr('ACE[{0}]: firmware {1} -> {2} (built {3}, {4} bytes, crc16 0x{5}, {6})', ace.instance_num, current, image.version, image.build_date, image.size, f'{image.crc:04X}', path)
     )
     if not gcmd.get_int("CONFIRM", 0):
         gcmd.respond_info(
-            "Dry run: nothing sent. Repeat with CONFIRM=1 to flash; "
-            "do not power off the box until the update reports its result."
+            tr('Dry run: nothing sent. Repeat with CONFIRM=1 to flash; do not power off the box until the update reports its result.')
         )
         return
 
@@ -2613,7 +2594,7 @@ def cmd_ACE_SET_TOOL_MAP(gcmd):
     # KEEP_EXISTING=1 (written into G-code by the OrcaSlicer ACE Spool Mapper plugin): a choice
     # already made for this file in Fluidd's spool picker wins over the one embedded at slice time.
     if gcmd.get_int("KEEP_EXISTING", 0) and manager.tool_map.has_selection_for(file_name):
-        gcmd.respond_info("ACE: Keeping the spool choice already made for this file")
+        gcmd.respond_info(tr('ACE: Keeping the spool choice already made for this file'))
         gcmd.respond_info(manager.tool_map.describe())
         return
     try:
@@ -2622,7 +2603,7 @@ def cmd_ACE_SET_TOOL_MAP(gcmd):
     except ValueError as e:
         raise gcmd.error(f"ACE_SET_TOOL_MAP: {e}")
     if not cleaned:
-        gcmd.respond_info("ACE: Tool map is identity - tools print as sliced")
+        gcmd.respond_info(tr('ACE: Tool map is identity - tools print as sliced'))
     gcmd.respond_info(manager.tool_map.describe())
 
 
@@ -2630,7 +2611,7 @@ def cmd_ACE_CLEAR_TOOL_MAP(gcmd):
     """Remove the tool map; tools print as sliced."""
     manager = ace_get_manager(0)
     manager.tool_map.clear()
-    gcmd.respond_info("ACE: Tool map cleared")
+    gcmd.respond_info(tr('ACE: Tool map cleared'))
 
 
 def cmd_ACE_GET_TOOL_MAP(gcmd):
@@ -2656,11 +2637,11 @@ def cmd_ACE_SET_ENDLESS_CHAIN(gcmd):
         stored = manager.endless_spool.set_chain(tool, nxt)
         if stored:
             gcmd.respond_info(
-                f"ACE: Endless spool chain T{tool} -> " + ", ".join(f"T{t}" for t in stored))
+                tr('ACE: Endless spool chain T{0} -> ', tool) + ", ".join(f"T{t}" for t in stored))
         else:
-            gcmd.respond_info(f"ACE: Endless spool chain for T{tool} removed (match mode applies)")
+            gcmd.respond_info(tr('ACE: Endless spool chain for T{0} removed (match mode applies)', tool))
     except Exception as e:
-        gcmd.respond_info(f"ACE_SET_ENDLESS_CHAIN error: {e}")
+        gcmd.respond_info(tr('ACE_SET_ENDLESS_CHAIN error: {0}', e))
 
 
 def cmd_ACE_CLEAR_ENDLESS_CHAIN(gcmd):
@@ -2669,10 +2650,10 @@ def cmd_ACE_CLEAR_ENDLESS_CHAIN(gcmd):
         manager = ace_get_manager(0)
         tool = gcmd.get_int("TOOL", None, minval=0)
         manager.endless_spool.clear_chains(tool)
-        gcmd.respond_info("ACE: Endless spool chains cleared" if tool is None
-                          else f"ACE: Endless spool chain for T{tool} removed")
+        gcmd.respond_info(tr('ACE: Endless spool chains cleared') if tool is None
+                          else tr('ACE: Endless spool chain for T{0} removed', tool))
     except Exception as e:
-        gcmd.respond_info(f"ACE_CLEAR_ENDLESS_CHAIN error: {e}")
+        gcmd.respond_info(tr('ACE_CLEAR_ENDLESS_CHAIN error: {0}', e))
 
 
 def cmd_ACE_GET_ENDLESS_CHAIN(gcmd):
@@ -2680,7 +2661,7 @@ def cmd_ACE_GET_ENDLESS_CHAIN(gcmd):
     manager = ace_get_manager(0)
     chains = manager.endless_spool.get_chains()
     if not chains:
-        gcmd.respond_info("ACE: No endless spool chains (match mode applies)")
+        gcmd.respond_info(tr('ACE: No endless spool chains (match mode applies)'))
         return
     for tool, nxt in sorted(chains.items()):
         gcmd.respond_info(f"ACE: T{tool} -> " + ", ".join(f"T{t}" for t in nxt))
@@ -2704,11 +2685,11 @@ def cmd_ACE_RESET_STATS(gcmd):
     names = [what] if what else list(manager.STAT_NAMES)
     for name in names:
         if name not in manager.STAT_NAMES:
-            gcmd.respond_info(f"ACE: Unknown counter '{name}'. Use one of: {', '.join(manager.STAT_NAMES)}")
+            gcmd.respond_info(tr("ACE: Unknown counter '{0}'. Use one of: {1}", name, f"{', '.join(manager.STAT_NAMES)}"))
             return
     for name in names:
         manager.state.set_and_save(f"ace_stat_{name}", 0)
-    gcmd.respond_info("ACE: Counters reset: " + ", ".join(names))
+    gcmd.respond_info(tr('ACE: Counters reset: ') + ", ".join(names))
 
 
 ACE_COMMANDS = [
@@ -2804,4 +2785,4 @@ def register_all_commands(printer):
     gcode = printer.lookup_object("gcode")
 
     for cmd_name, cmd_handler, cmd_desc in list(ACE_COMMANDS) + setup_tools.make_commands(lambda: printer):
-        gcode.register_command(cmd_name, safe_gcode_command(cmd_handler), desc=cmd_desc)
+        gcode.register_command(cmd_name, safe_gcode_command(cmd_handler), desc=tr(cmd_desc))

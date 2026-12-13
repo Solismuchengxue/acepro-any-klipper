@@ -1,4 +1,5 @@
 # ========== ACE Pro GCode Command Examples ==========
+# 简体中文见 example_cmds.zh-CN.txt. Historical examples only. Do not execute as a script.
 #
 # This file demonstrates all available ACE commands with their parameters and options.
 # For detailed documentation, see ARCHITECTURE.md

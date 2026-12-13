@@ -1,3 +1,4 @@
+from .i18n import tr
 from .config import (
     ACE_INSTANCES,
     INSTANCE_MANAGERS,
@@ -195,7 +196,7 @@ class AceManager:
         self.purge_multiplier = float(self.ace_config.get("purge_multiplier", 1.0))
 
         if self.ace_count < 1:
-            raise config.error(f"ace_count must be >= 1, got {self.ace_count}")
+            raise config.error(tr('ace_count must be >= 1, got {0}', self.ace_count))
 
         # Identify the driver checkout in klippy.log — klippy only reports
         # its own repo's version, so support logs carried no clue which
@@ -204,7 +205,7 @@ class AceManager:
         logging.info(version_line)
         self.gcode.respond_info(version_line)
 
-        self.gcode.respond_info(f"ACE: Creating {self.ace_count} instance(s) with single AceManager")
+        self.gcode.respond_info(tr('ACE: Creating {0} instance(s) with single AceManager', self.ace_count))
 
         # ACE_INSTANCES/INSTANCE_MANAGERS are plain module-level dicts, so they
         # survive a Klipper RESTART (soft restart reuses the same Python
@@ -219,7 +220,7 @@ class AceManager:
 
         persistence_mode = self.ace_config.get("persistence_mode", "deferred")
         self.state = PersistentState(self.printer, self.gcode, persistence_mode=persistence_mode)
-        self.gcode.respond_info(f"ACE: Persistence mode: {persistence_mode}")
+        self.gcode.respond_info(tr('ACE: Persistence mode: {0}', persistence_mode))
         self.variables = self.state.get_all()
         # ACE global-enable authority:
         #   * if a runtime enable/disable has ever been persisted, that saved
@@ -229,14 +230,13 @@ class AceManager:
         #     of trying (and failing) to connect to absent ACE hardware.
         if "ace_global_enabled" in self.variables:
             initial_ace_enabled = bool(self.variables.get("ace_global_enabled"))
-            ace_enabled_source = "saved variables"
+            ace_enabled_source = tr("saved variables")
         else:
             initial_ace_enabled = self._configured_ace_pro_enabled(default=True)
-            ace_enabled_source = "[output_pin ACE_Pro] config value"
+            ace_enabled_source = tr("[output_pin ACE_Pro] config value")
 
         self.gcode.respond_info(
-            f"ACE: Initializing with ace_global_enabled={initial_ace_enabled} "
-            f"(from {ace_enabled_source})"
+            tr('ACE: Initializing with ace_global_enabled={0} (from {1})', initial_ace_enabled, ace_enabled_source)
         )
 
         self._ace_pro_enabled = initial_ace_enabled
@@ -282,7 +282,7 @@ class AceManager:
                 self.register_tool_macros(instance_num)
 
             self.gcode.respond_info(
-                f"ACE[{instance_num}]: Loaded instance (T{instance.tool_offset}-T{instance.tool_offset + 3})"
+                tr('ACE[{0}]: Loaded instance (T{1}-T{2})', instance_num, instance.tool_offset, f'{instance.tool_offset + 3}')
             )
 
         # Load persisted inventory for all instances
@@ -415,13 +415,13 @@ class AceManager:
         """
         instance_num = get_instance_from_tool(tool_index)
         if instance_num < 0 or instance_num >= len(self.instances):
-            raise Exception(f"Invalid tool index {tool_index}")
+            raise Exception(tr('Invalid tool index {0}', tool_index))
 
         instance = self.instances[instance_num]
 
         # Access instance's resolved config
         if not hasattr(instance, param_name):
-            raise Exception(f"Config parameter '{param_name}' not found for instance {instance_num}")
+            raise Exception(tr("Config parameter '{0}' not found for instance {1}", param_name, instance_num))
 
         return getattr(instance, param_name)
 
@@ -437,8 +437,7 @@ class AceManager:
         moved_from = apply_tool_base(self._tool_changer(), self.state)
         if moved_from is not None:
             self.gcode.respond_info(
-                f"ACE: Tools now start at T{get_tool_base()} "
-                f"(saved tool numbers moved from T{moved_from})"
+                tr('ACE: Tools now start at T{0} (saved tool numbers moved from T{1})', f'{get_tool_base()}', moved_from)
             )
 
     def _handle_ready(self):
@@ -457,7 +456,7 @@ class AceManager:
             instance.toolhead = toolhead
 
         self.gcode.respond_info(
-            f"ACE: Syncing virtual pin to saved state: {self._ace_pro_enabled}"
+            tr('ACE: Syncing virtual pin to saved state: {0}', self._ace_pro_enabled)
         )
         pin_value = 1.0 if self._ace_pro_enabled else 0.0
         self.gcode.run_script_from_command(f"SET_PIN PIN=ACE_Pro VALUE={pin_value}")
@@ -469,7 +468,7 @@ class AceManager:
                     instance.bus_session.port = instance.serial_mgr._port
             self._setup_sensors()
         else:
-            self.gcode.respond_info("ACE: ACE Pro disabled on startup - skipping connections")
+            self.gcode.respond_info(tr('ACE: ACE Pro disabled on startup - skipping connections'))
 
         # Validate persisted tool state against live sensor readings.
         # Catches stale state from manual filament removal while powered off.
@@ -551,7 +550,7 @@ class AceManager:
         removed = self.state.remove_keys(stale_keys)
         for key in removed:
             self.gcode.respond_info(
-                f"ACE: Removed stale persisted variable '{key}'"
+                tr("ACE: Removed stale persisted variable '{0}'", key)
             )
         logging.info(
             "ACE: Removed %d stale persisted variable(s): %s",
@@ -571,24 +570,23 @@ class AceManager:
             self._find_stale_binding_keys() + self._find_stale_inventory_keys()
         )
         if not stale_keys:
-            gcmd.respond_info("ACE: No stale persisted variables found")
+            gcmd.respond_info(tr('ACE: No stale persisted variables found'))
             return
 
         if not confirm:
             for key in stale_keys:
                 gcmd.respond_info(
-                    f"ACE: Would remove stale persisted variable '{key}'"
+                    tr("ACE: Would remove stale persisted variable '{0}'", key)
                 )
             gcmd.respond_info(
-                f"ACE: Dry run - {len(stale_keys)} stale variable(s) found. "
-                "Run ACE_CLEANUP_STALE_VARS CONFIRM=1 to delete them"
+                tr('ACE: Dry run - {0} stale variable(s) found. Run ACE_CLEANUP_STALE_VARS CONFIRM=1 to delete them', f'{len(stale_keys)}')
             )
             return
 
         removed = self.state.remove_keys(stale_keys)
         for key in removed:
             gcmd.respond_info(
-                f"ACE: Removed stale persisted variable '{key}'"
+                tr("ACE: Removed stale persisted variable '{0}'", key)
             )
         logging.info(
             "ACE: ACE_CLEANUP_STALE_VARS removed %d variable(s): %s",
@@ -612,8 +610,7 @@ class AceManager:
                 stopped = instance.stop_activity_on_shutdown()
                 if stopped:
                     self.gcode.respond_info(
-                        f"ACE[{instance.instance_num}]: Shutdown - stopping "
-                        f"{', '.join(stopped)}"
+                        tr('ACE[{0}]: Shutdown - stopping {1}', instance.instance_num, f"{', '.join(stopped)}")
                     )
             except Exception:
                 logging.exception(
@@ -633,7 +630,7 @@ class AceManager:
 
     def _handle_disconnect(self):
         """Called on Klipper disconnect. Stops monitoring and disconnects all ACE instances."""
-        self.gcode.respond_info("ACE: Disconnecting")
+        self.gcode.respond_info(tr('ACE: Disconnecting'))
 
         # Flush any dirty persistent state to disk before we tear down.
         # If Klipper already shut down (e.g. disconnect fires right after a
@@ -715,8 +712,7 @@ class AceManager:
         # resume/retry still sees the pinned fallback tool.
         if self.state.get("ace_target_index", -1) != -1:
             self.gcode.respond_info(
-                "ACE: Startup validation skipped — unconfirmed toolchange "
-                f"pending (ace_target_index={self.state.get('ace_target_index')})"
+                tr('ACE: Startup validation skipped — unconfirmed toolchange pending (ace_target_index={0})', f"{self.state.get('ace_target_index')}")
             )
             return
 
@@ -734,7 +730,7 @@ class AceManager:
                 state = (stats.get("state") or "").lower()
                 if state in ("printing", "paused"):
                     self.gcode.respond_info(
-                        f"ACE: Startup validation skipped — printer is {state}"
+                        tr('ACE: Startup validation skipped — printer is {0}', state)
                     )
                     return
         except Exception:
@@ -782,10 +778,7 @@ class AceManager:
         if toolhead_has_filament or rdm_has_filament:
             # At least one sensor confirms filament — state looks plausible.
             self.gcode.respond_info(
-                f"ACE: Startup validation — T{current_index} state "
-                f"(filament_pos='{filament_pos}') confirmed by sensors "
-                f"(toolhead={'present' if toolhead_has_filament else 'clear'}, "
-                f"rdm={'present' if rdm_has_filament else 'clear'})"
+                tr("ACE: Startup validation — T{0} state (filament_pos='{1}') confirmed by sensors (toolhead={2}, rdm={3})", current_index, filament_pos, f"{('present' if toolhead_has_filament else 'clear')}", f"{('present' if rdm_has_filament else 'clear')}")
             )
             return
 
@@ -801,13 +794,7 @@ class AceManager:
         # All sensors stayed clear for the whole settle window while state
         # claims a tool is loaded.
         self.gcode.respond_info(
-            f"ACE: \u26a0 STARTUP VALIDATION — Saved state indicated "
-            f"T{current_index} was loaded (filament_pos='{filament_pos}'), "
-            f"but ALL filament sensors stayed CLEAR for "
-            f"{STARTUP_SENSOR_SETTLE_TIME:.1f}s and printer is idle. "
-            f"Resetting ace_current_index to -1 and ace_filament_pos to "
-            f"'bowden'. (Likely cause: filament was manually removed "
-            f"while printer was off)"
+            tr("ACE: ⚠ STARTUP VALIDATION — Saved state indicated T{0} was loaded (filament_pos='{1}'), but ALL filament sensors stayed CLEAR for {2}s and printer is idle. Resetting ace_current_index to -1 and ace_filament_pos to 'bowden'. (Likely cause: filament was manually removed while printer was off)", current_index, filament_pos, f'{STARTUP_SENSOR_SETTLE_TIME:.1f}')
         )
         self.state.set_and_save("ace_current_index", -1)
         self.state.set_and_save("ace_filament_pos", FILAMENT_STATE_BOWDEN)
@@ -859,10 +846,7 @@ class AceManager:
             pass  # If print_stats unavailable, assume idle.
 
         self.gcode.respond_info(
-            f"ACE: \u26a0 T{global_tool} was recorded as loaded "
-            f"(ace_current_index), but its ACE slot now reports EMPTY "
-            f"({reason}). Resetting ace_current_index to -1 and "
-            f"ace_filament_pos to 'bowden'."
+            tr("ACE: ⚠ T{0} was recorded as loaded (ace_current_index), but its ACE slot now reports EMPTY ({1}). Resetting ace_current_index to -1 and ace_filament_pos to 'bowden'.", global_tool, reason)
         )
         self.state.set_and_save("ace_current_index", -1)
         self.state.set_and_save("ace_filament_pos", FILAMENT_STATE_BOWDEN)
@@ -894,8 +878,7 @@ class AceManager:
                 toolhead_sensor.runout_helper.sensor_enabled)
             toolhead_resolved = True
             self.gcode.respond_info(
-                f"ACE: Toolhead sensor '{toolhead_sensor_name}' "
-                f"(filament_switch_sensor)")
+                tr("ACE: Toolhead sensor '{0}' (filament_switch_sensor)", toolhead_sensor_name))
         except Exception:
             pass
 
@@ -910,21 +893,15 @@ class AceManager:
                     adapter.sensor_enabled)
                 toolhead_resolved = True
                 self.gcode.respond_info(
-                    f"ACE: Toolhead sensor '{toolhead_sensor_name}' "
-                    f"(filament_tracker)")
+                    tr("ACE: Toolhead sensor '{0}' (filament_tracker)", toolhead_sensor_name))
             except Exception:
                 pass
 
         if not toolhead_resolved:
             self.gcode.respond_info(
-                f"ACE: ERROR - No toolhead sensor '{toolhead_sensor_name}' "
-                f"found in printer.cfg (tried [filament_switch_sensor "
-                f"{toolhead_sensor_name}] and [filament_tracker "
-                f"{toolhead_sensor_name}])")
+                tr("ACE: ERROR - No toolhead sensor '{0}' found in printer.cfg (tried [filament_switch_sensor {1}] and [filament_tracker {2}])", toolhead_sensor_name, toolhead_sensor_name, toolhead_sensor_name))
             raise self.config.error(
-                f"Missing sensor '{toolhead_sensor_name}' in printer.cfg. "
-                f"Add [filament_switch_sensor {toolhead_sensor_name}] or "
-                f"[filament_tracker {toolhead_sensor_name}].")
+                tr("Missing sensor '{0}' in printer.cfg. Add [filament_switch_sensor {1}] or [filament_tracker {2}].", toolhead_sensor_name, toolhead_sensor_name, toolhead_sensor_name))
 
         # --- RDM sensor (optional) ---
         rdm_name = instance.filament_runout_sensor_name_rdm
@@ -932,8 +909,7 @@ class AceManager:
             # The printer's tool changer routes the ACE past no RDM (Kobra X
             # combo mode): the sensor may exist, nothing ACE-fed passes it.
             self.gcode.respond_info(
-                f"ACE: RDM sensor '{rdm_name}' not used - the tool changer's"
-                f" layout has no RDM in the ACE path")
+                tr("ACE: RDM sensor '{0}' not used - the tool changer's layout has no RDM in the ACE path", rdm_name))
             rdm_name = None
         if rdm_name is not None:
             rms_sensor_name = rdm_name
@@ -948,8 +924,7 @@ class AceManager:
                     rms_sensor.runout_helper.sensor_enabled)
                 rdm_resolved = True
                 self.gcode.respond_info(
-                    f"ACE: RDM sensor '{rms_sensor_name}' "
-                    f"(filament_switch_sensor)")
+                    tr("ACE: RDM sensor '{0}' (filament_switch_sensor)", rms_sensor_name))
             except Exception:
                 pass
 
@@ -964,18 +939,13 @@ class AceManager:
                         adapter.sensor_enabled)
                     rdm_resolved = True
                     self.gcode.respond_info(
-                        f"ACE: RDM sensor '{rms_sensor_name}' "
-                        f"(filament_tracker)")
+                        tr("ACE: RDM sensor '{0}' (filament_tracker)", rms_sensor_name))
                 except Exception:
                     pass
 
             if not rdm_resolved:
                 self.gcode.respond_info(
-                    f"ACE: WARNING - No RDM sensor '{rms_sensor_name}' "
-                    f"found (tried [filament_switch_sensor "
-                    f"{rms_sensor_name}] and [filament_tracker "
-                    f"{rms_sensor_name}]). "
-                    f"No RDM consistency check will be performed.")
+                    tr("ACE: WARNING - No RDM sensor '{0}' found (tried [filament_switch_sensor {1}] and [filament_tracker {2}]). No RDM consistency check will be performed.", rms_sensor_name, rms_sensor_name, rms_sensor_name))
 
         self._setup_toolhead_strategy()
 
@@ -991,15 +961,13 @@ class AceManager:
         strategy = self.ace_config.get("toolhead_strategy", STRATEGY_SENSOR_PUSH)
         if strategy not in STRATEGIES:
             raise self.config.error(
-                f"toolhead_strategy '{strategy}' is not one of "
-                f"{', '.join(STRATEGIES)}")
+                tr("toolhead_strategy '{0}' is not one of {1}", strategy, f"{', '.join(STRATEGIES)}"))
         if strategy != STRATEGY_INTAKE_GATED:
             return
         name = self.ace_config.get("filament_intake_sensor_name")
         if not name:
             raise self.config.error(
-                f"toolhead_strategy: {STRATEGY_INTAKE_GATED} needs "
-                f"filament_intake_sensor_name")
+                tr('toolhead_strategy: {0} needs filament_intake_sensor_name', STRATEGY_INTAKE_GATED))
         try:
             intake = resolve_intake_sensor(self.printer, name)
         except ValueError as e:
@@ -1014,7 +982,7 @@ class AceManager:
         if callable(presence):
             self._runout_presence = presence
         self.gcode.respond_info(
-            f"ACE: Intake-gated toolhead transfer, intake sensor '{name}'")
+            tr("ACE: Intake-gated toolhead transfer, intake sensor '{0}'", name))
 
     def _tool_changer(self):
         """The printer object [ace] tool_changer names, or None without
@@ -1025,7 +993,7 @@ class AceManager:
         tool_changer = self.printer.lookup_object(name, None)
         if tool_changer is None:
             raise self.config.error(
-                f"tool_changer '{name}' is not a printer object")
+                tr("tool_changer '{0}' is not a printer object", name))
         return tool_changer
 
     def _resolve_toolhead_paths(self):
@@ -1039,14 +1007,12 @@ class AceManager:
         owner = self.printer.lookup_object(value, None)
         if owner is None:
             raise self.config.error(
-                f"toolhead_paths '{value}' is not one of {', '.join(PATHS)} "
-                f"and not a printer object")
+                tr("toolhead_paths '{0}' is not one of {1} and not a printer object", value, f"{', '.join(PATHS)}"))
         if not callable(getattr(owner, "tools_share_path", None)):
             raise self.config.error(
-                f"toolhead_paths: printer object '{value}' has no "
-                f"tools_share_path()")
+                tr("toolhead_paths: printer object '{0}' has no tools_share_path()", value))
         paths = PATHS_SHARED if owner.tools_share_path() else PATHS_PER_TOOL
-        self.gcode.respond_info(f"ACE: toolhead_paths is {paths} (says '{value}')")
+        self.gcode.respond_info(tr("ACE: toolhead_paths is {0} (says '{1}')", paths, value))
         self._toolhead_owner = owner
         return paths
 
@@ -1064,7 +1030,7 @@ class AceManager:
         """Disable automatic pause for all sensors."""
         for name, sensor in self.sensors.items():
             if sensor.sensor_enabled:
-                self.gcode.respond_info(f"ACE: Disabling runout detection for {name}")
+                self.gcode.respond_info(tr('ACE: Disabling runout detection for {0}', name))
                 sensor.sensor_enabled = False
 
     def _restore_sensors(self):
@@ -1073,7 +1039,7 @@ class AceManager:
             if name in self._prev_sensors_enabled_state:
                 prev_state = self._prev_sensors_enabled_state[name]
                 sensor.sensor_enabled = prev_state
-                self.gcode.respond_info(f"ACE: Restored sensor {name} to enabled={prev_state}")
+                self.gcode.respond_info(tr('ACE: Restored sensor {0} to enabled={1}', name, prev_state))
 
     # ========== Sensor Query Methods ==========
 
@@ -1199,18 +1165,18 @@ class AceManager:
                 state = (stats.get("state") or "").lower()
                 if state in ("printing", "paused"):
                     self.gcode.respond_info(
-                        "ACE: Printer is printing/paused — keeping heater on"
+                        tr('ACE: Printer is printing/paused — keeping heater on')
                     )
                     return
             target = getattr(self, "_heater_target_before", 0.)
             if target > 0:
                 self.gcode.respond_info(
-                    f"ACE: Not printing — extruder heater back to {target:.0f}°C")
+                    tr('ACE: Not printing — extruder heater back to {0}°C', f'{target:.0f}'))
             else:
-                self.gcode.respond_info("ACE: Not printing — turning off extruder heater")
+                self.gcode.respond_info(tr('ACE: Not printing — turning off extruder heater'))
             self.gcode.run_script_from_command(f"M104 S{target:.0f}")
         except Exception as e:
-            self.gcode.respond_info(f"ACE: Warning — could not turn off heater: {e}")
+            self.gcode.respond_info(tr('ACE: Warning — could not turn off heater: {0}', e))
 
     def prepare_toolhead_for_filament_retraction(self, tool_index=-1):
         """
@@ -1232,7 +1198,7 @@ class AceManager:
                 so the caller must not retract it.
         """
         if not self.get_switch_state(SENSOR_TOOLHEAD):
-            self.gcode.respond_info("ACE: No filament at toolhead, skipping prep")
+            self.gcode.respond_info(tr('ACE: No filament at toolhead, skipping prep'))
             return False
 
         target_temp = 0
@@ -1243,12 +1209,11 @@ class AceManager:
                 if inv_temp > 0:
                     target_temp = inv_temp
                     self.gcode.respond_info(
-                        f"ACE: Using inventory temp for T{tool_index}: {target_temp}°C"
+                        tr('ACE: Using inventory temp for T{0}: {1}°C', tool_index, target_temp)
                     )
 
         self.gcode.respond_info(
-            f"ACE: Filament at toolhead, preparing for retraction "
-            f"(target_temp={target_temp}°C) pre_cut_retract={self.pre_cut_retract_length}mm"
+            tr('ACE: Filament at toolhead, preparing for retraction (target_temp={0}°C) pre_cut_retract={1}mm', target_temp, self.pre_cut_retract_length)
         )
 
         try:
@@ -1260,8 +1225,7 @@ class AceManager:
 
         except Exception as e:
             raise Exception(
-                f"ACE: Preparing the toolhead for retraction failed, "
-                f"filament left in place: {e}"
+                tr('ACE: Preparing the toolhead for retraction failed, filament left in place: {0}', e)
             ) from e
 
     def _ensure_hot_for_recovery_unload(self, current_tool, target_temp):
@@ -1319,8 +1283,7 @@ class AceManager:
             heat_temp = min_temp
 
         self.gcode.respond_info(
-            f"ACE: Extruder too cold ({cur_temp:.0f}°C < {min_temp:.0f}°C) for "
-            f"recovery unload — heating to {heat_temp:.0f}°C before clearing path"
+            tr('ACE: Extruder too cold ({0}°C < {1}°C) for recovery unload — heating to {2}°C before clearing path', f'{cur_temp:.0f}', f'{min_temp:.0f}', f'{heat_temp:.0f}')
         )
         self.gcode.run_script_from_command(f"M109 S{heat_temp:.0f}")
         return prev_target
@@ -1344,15 +1307,14 @@ class AceManager:
             local_slot = get_local_slot(current_tool, instance_num)
 
             self.gcode.respond_info(
-                f"ACE: Synchronized retraction: extruder + ACE[{instance_num}] slot {local_slot}, "
-                f"{retract_length:.2f}mm at {retract_speed:.2f}mm/s"
+                tr('ACE: Synchronized retraction: extruder + ACE[{0}] slot {1}, {2}mm at {3}mm/s', instance_num, local_slot, f'{retract_length:.2f}', f'{retract_speed:.2f}')
             )
 
             # Disable feed assist BEFORE retraction — feed assist pushes
             # filament forward, which fights the retraction and can cause jams.
             if ace_inst._feed_assist_index == local_slot:
                 self.gcode.respond_info(
-                    f"ACE[{instance_num}]: Disabling feed assist on slot {local_slot} before retraction"
+                    tr('ACE[{0}]: Disabling feed assist on slot {1} before retraction', instance_num, local_slot)
                 )
                 ace_inst._disable_feed_assist(local_slot)
 
@@ -1368,8 +1330,7 @@ class AceManager:
             total_wait_time = motion_time + safety_margin
 
             self.gcode.respond_info(
-                f"ACE[{instance_num}]: Waiting {total_wait_time:.1f}s for retraction to complete "
-                f"({motion_time:.1f}s motion + {safety_margin:.1f}s margin)"
+                tr('ACE[{0}]: Waiting {1}s for retraction to complete ({2}s motion + {3}s margin)', instance_num, f'{total_wait_time:.1f}', f'{motion_time:.1f}', f'{safety_margin:.1f}')
             )
             ace_inst.dwell(total_wait_time)
 
@@ -1380,15 +1341,14 @@ class AceManager:
                 slot_status = ace_inst.inventory[local_slot].get("status", "unknown")
                 if slot_status == "ready":
                     self.gcode.respond_info(
-                        f"ACE[{instance_num}]: Slot {local_slot} confirmed ready after retraction"
+                        tr('ACE[{0}]: Slot {1} confirmed ready after retraction', instance_num, local_slot)
                     )
                     break
 
                 elapsed = self.reactor.monotonic() - status_check_start
                 if elapsed > max_status_wait:
                     self.gcode.respond_info(
-                        f"ACE[{instance_num}]: WARNING - Slot {local_slot} status still '{slot_status}' "
-                        f"after {elapsed:.1f}s (expected 'ready')"
+                        tr("ACE[{0}]: WARNING - Slot {1} status still '{2}' after {3}s (expected 'ready')", instance_num, local_slot, slot_status, f'{elapsed:.1f}')
                     )
                     break
 
@@ -1396,12 +1356,11 @@ class AceManager:
 
             self.gcode.run_script_from_command("G92 E0")  # Reset extruder position
             self.gcode.respond_info(
-                f"ACE[M]: CUT DONE + retraction {retract_length}mm"
+                tr('ACE[M]: CUT DONE + retraction {0}mm', retract_length)
             )
         else:
             self.gcode.respond_info(
-                f"ACE: Warning - current tool {current_tool} has no instance, "
-                f"cannot coordinate ACE retraction"
+                tr('ACE: Warning - current tool {0} has no instance, cannot coordinate ACE retraction', current_tool)
             )
 
     def _wait_toolhead_move_finished(self):
@@ -1418,7 +1377,7 @@ class AceManager:
         """Move extruder (relative) via motion planner, synchronously."""
         if length == 0:
             self.gcode.respond_info(
-                f"ACE[{self.instance_num}]: _extruder_move() -> Skipping zero-length move"
+                tr('ACE[{0}]: _extruder_move() -> Skipping zero-length move', self.instance_num)
             )
             return
 
@@ -1480,13 +1439,13 @@ class AceManager:
         park at (toolhead_strategy: sensor_push) this is a full unload."""
         instance_num = get_instance_from_tool(tool_index)
         if instance_num < 0:
-            raise Exception(f"Tool {tool_index} not managed by any ACE instance")
+            raise Exception(tr('Tool {0} not managed by any ACE instance', tool_index))
         if self.transfers.get(instance_num) is None:
             return self.smart_unload(tool_index)
-        self.gcode.respond_info(f"ACE: Parking tool {tool_index} at the toolhead")
+        self.gcode.respond_info(tr('ACE: Parking tool {0} at the toolhead', tool_index))
         self._cut_and_park(tool_index)
         self._set_parked(tool_index, True)
-        self.gcode.respond_info(f"ACE: Tool {tool_index} parked")
+        self.gcode.respond_info(tr('ACE: Tool {0} parked', tool_index))
         self._restore_heater_if_idle()
         return True
 
@@ -1499,8 +1458,7 @@ class AceManager:
         spool. The next load through its path pulls through instead
         (runout_reload_length_for). Raises as park_tool does."""
         self.gcode.respond_info(
-            f"ACE: Runout on T{tool_index} - cutting and pulling the old"
-            f" filament back off the toolhead sensor")
+            tr('ACE: Runout on T{0} - cutting and pulling the old filament back off the toolhead sensor', tool_index))
         self._cut_and_park(tool_index)
         self._runout_piece = tool_index
 
@@ -1580,11 +1538,10 @@ class AceManager:
                 self._set_parked(tool, False)
                 continue
             self.gcode.respond_info(
-                f"ACE: T{tool} is parked in the tube T{target_tool} needs - "
-                f"unloading it first"
+                tr('ACE: T{0} is parked in the tube T{1} needs - unloading it first', tool, target_tool)
             )
             if not self.smart_unload(tool, keep_heater=True):
-                raise Exception(f"Failed to unload parked T{tool}")
+                raise Exception(tr('Failed to unload parked T{0}', tool))
 
     def set_phase(self, phase, steps=None, drop=None):
         """Record the current tool-change step for the panel.
@@ -1623,20 +1580,18 @@ class AceManager:
         tool = self.tool_at_toolhead()
         if tool >= 0:
             self.gcode.respond_info(
-                f"ACE: No tool on record - the toolhead holds T{tool}")
+                tr('ACE: No tool on record - the toolhead holds T{0}', tool))
             return tool
         # On a shared tube the toolhead cannot name the slot, but a tool
         # park_tool() left there is on record here.
         parked = self.parked_tools()
         if self.toolhead_paths == PATHS_SHARED and len(parked) == 1:
             self.gcode.respond_info(
-                f"ACE: No tool on record - T{parked[0]} is parked at the toolhead")
+                tr('ACE: No tool on record - T{0} is parked at the toolhead', parked[0]))
             return parked[0]
         if self.transfers and self.get_switch_state(SENSOR_TOOLHEAD):
             raise Exception(
-                "ACE: Filament at the toolhead, but no tool on record and "
-                "the printer cannot tell which it is. Unload it by hand "
-                "(ACE_SMART_UNLOAD TOOL=<n> for the slot it belongs to)."
+                tr('ACE: Filament at the toolhead, but no tool on record and the printer cannot tell which it is. Unload it by hand (ACE_SMART_UNLOAD TOOL=<n> for the slot it belongs to).')
             )
         return -1
 
@@ -1659,13 +1614,13 @@ class AceManager:
         """
         current_tool_index = self.state.get("ace_current_index", -1)
 
-        self.gcode.respond_info(f"ACE: Smart unload tool {tool_index} (current: {current_tool_index})")
+        self.gcode.respond_info(tr('ACE: Smart unload tool {0} (current: {1})', tool_index, current_tool_index))
 
         self.route_to_tool(tool_index)
 
         tool_for_temp = tool_index if tool_index >= 0 else current_tool_index
         if prepare_toolhead:
-            self.gcode.respond_info("ACE: Preparing toolhead")
+            self.gcode.respond_info(tr('ACE: Preparing toolhead'))
             self.prepare_toolhead_for_filament_retraction(tool_index=tool_for_temp)
 
         retract_length = self.toolhead_retraction_length
@@ -1675,7 +1630,7 @@ class AceManager:
         if tool_index >= 0:
             instance_num = get_instance_from_tool(tool_index)
             if instance_num < 0:
-                raise Exception(f"Tool {tool_index} not managed by any ACE instance")
+                raise Exception(tr('Tool {0} not managed by any ACE instance', tool_index))
 
             instance = self.instances[instance_num]
             local_slot = get_local_slot(tool_index, instance_num)
@@ -1684,7 +1639,7 @@ class AceManager:
             # Check if slot is empty BEFORE attempting unload
             if slot_status == "empty":
                 raise Exception(
-                    f"Cannot unload T{tool_index} - ACE slot {local_slot} is EMPTY.\n"
+                    tr('Cannot unload T{0} - ACE slot {1} is EMPTY.\n', tool_index, local_slot)
                 )
 
             # Sensor already clear - choose retract distance based on path state
@@ -1708,9 +1663,7 @@ class AceManager:
                         # (extruder_feeding_length bounds intake to sensor).
                         retract_dist += instance.extruder_feeding_length
                     self.gcode.respond_info(
-                        f"ACE: Filament path fully free for T{tool_index} "
-                        f"(filament may have been manually removed) - "
-                        f"short safety retract of {retract_dist}mm"
+                        tr('ACE: Filament path fully free for T{0} (filament may have been manually removed) - short safety retract of {1}mm', tool_index, retract_dist)
                     )
                     instance._smart_unload_slot(local_slot, length=retract_dist)
                 else:
@@ -1725,8 +1678,7 @@ class AceManager:
                     )
                     if self.has_rdm_sensor():
                         self.gcode.respond_info(
-                            f"ACE: Toolhead clear, RDM triggered - RDM-monitored "
-                            f"retract of T{tool_index} (max {retract_dist}mm)"
+                            tr('ACE: Toolhead clear, RDM triggered - RDM-monitored retract of T{0} (max {1}mm)', tool_index, retract_dist)
                         )
                         unload_ok = instance.rmd_triggered_unload_slot(
                             self, local_slot,
@@ -1735,19 +1687,19 @@ class AceManager:
                         )
                         if not unload_ok:
                             raise Exception(
-                                f"RDM-monitored unload of T{tool_index} failed"
+                                tr('RDM-monitored unload of T{0} failed', tool_index)
                             )
                     else:
                         # No RDM sensor: a fixed-length retract is the best we can
                         # do — there is no sensor between ACE and toolhead to stop on.
                         self.gcode.respond_info(
-                            f"ACE: Toolhead clear - full retract of T{tool_index} ({retract_dist}mm)"
+                            tr('ACE: Toolhead clear - full retract of T{0} ({1}mm)', tool_index, retract_dist)
                         )
                         instance._smart_unload_slot(local_slot, length=retract_dist)
 
                 if self.is_filament_path_free_instant():
                     self.state.set("ace_filament_pos", FILAMENT_STATE_BOWDEN)
-                    self.gcode.respond_info(f"ACE: Tool {tool_index} unloaded successfully")
+                    self.gcode.respond_info(tr('ACE: Tool {0} unloaded successfully', tool_index))
                     if not keep_heater:
                         self._restore_heater_if_idle()
                     return True
@@ -1761,13 +1713,12 @@ class AceManager:
                     # retracting innocent spools until their slots run empty.
                     if cycle_on_blocked:
                         self.gcode.respond_info(
-                            f"ACE: Path still blocked after unload of T{tool_index} - "
-                            f"falling back to cycling all slots to find the blocker"
+                            tr('ACE: Path still blocked after unload of T{0} - falling back to cycling all slots to find the blocker', tool_index)
                         )
                         return self._cycling_unload_fallback(
                             current_tool_index, tool_index, retract_length, retract_speed
                         )
-                    raise Exception(f"Path still blocked after unload of T{tool_index}")
+                    raise Exception(tr('Path still blocked after unload of T{0}', tool_index))
 
             # Sensor triggered - coordinated retraction
             try:
@@ -1785,7 +1736,7 @@ class AceManager:
                 # and the ACE retract that follow.
                 if instance._feed_assist_index == local_slot:
                     self.gcode.respond_info(
-                        f"ACE: Disabling feed assist on slot {local_slot} before coordinated retract"
+                        tr('ACE: Disabling feed assist on slot {0} before coordinated retract', local_slot)
                     )
                     instance._disable_feed_assist(local_slot)
 
@@ -1794,8 +1745,7 @@ class AceManager:
 
                 self.set_phase("retract")
                 self.gcode.respond_info(
-                    f"ACE: Retracting T{tool_index} "
-                    f"({retract_length:.3f}mm at {retract_speed:.3f}mm/s)"
+                    tr('ACE: Retracting T{0} ({1}mm at {2}mm/s)', tool_index, f'{retract_length:.3f}', f'{retract_speed:.3f}')
                 )
 
                 transfer = self.transfers.get(instance.instance_num)
@@ -1846,7 +1796,7 @@ class AceManager:
 
                 if unload_ok and self.is_filament_path_free_instant():
                     self.state.set("ace_filament_pos", FILAMENT_STATE_BOWDEN)
-                    self.gcode.respond_info(f"ACE: Tool {tool_index} unloaded successfully")
+                    self.gcode.respond_info(tr('ACE: Tool {0} unloaded successfully', tool_index))
                     if not keep_heater:
                         self._restore_heater_if_idle()
                     return True
@@ -1857,17 +1807,16 @@ class AceManager:
                     # for the operator-level no-TOOL invocation.
                     if cycle_on_blocked:
                         self.gcode.respond_info(
-                            f"ACE: Path still blocked after coordinated retract of "
-                            f"T{tool_index} - falling back to cycling all slots"
+                            tr('ACE: Path still blocked after coordinated retract of T{0} - falling back to cycling all slots', tool_index)
                         )
                         if self._cycling_unload_fallback(
                             current_tool_index, tool_index, retract_length, retract_speed
                         ):
                             return True
-                    raise Exception(f"Unload failed for T{tool_index}")
+                    raise Exception(tr('Unload failed for T{0}', tool_index))
 
             except Exception as e:
-                self.gcode.respond_info(f"ACE: Error during unload: {e}")
+                self.gcode.respond_info(tr('ACE: Error during unload: {0}', e))
                 raise
             finally:
                 self.gcode.run_script_from_command("G92 E0")
@@ -1881,30 +1830,28 @@ class AceManager:
         # If any sensor is triggered, we need to cycle to identify the tool,
         # we start with cycling with current_tool_index
         if toolhead_triggered or rdm_triggered:
-            sensor_desc = "toolhead" if toolhead_triggered else "RDM"
+            sensor_desc = tr("toolhead") if toolhead_triggered else "RDM"
             self.gcode.respond_info(
-                f"ACE: Current tool unknown but {sensor_desc} sensor triggered - cycling slots to identify loaded tool"
+                tr('ACE: Current tool unknown but {0} sensor triggered - cycling slots to identify loaded tool', sensor_desc)
             )
             return self._cycling_unload_fallback(
                 current_tool_index, tool_index, retract_length, retract_speed
             )
         else:
             self.gcode.respond_info(
-                "ACE: Not cycling - no sensor triggered")
+                tr('ACE: Not cycling - no sensor triggered'))
 
         # ===== Normal case if no tool was loaded, nothing to do here
         if current_tool_index == -1 and not (toolhead_triggered or rdm_triggered):
             self.gcode.respond_info(
-                "ACE: No tool loaded and sensor clear - nothing to unload"
+                tr('ACE: No tool loaded and sensor clear - nothing to unload')
             )
             self.state.set("ace_filament_pos", FILAMENT_STATE_BOWDEN)
             return True
 
         if current_tool_index >= 0 and not (toolhead_triggered or rdm_triggered):
             self.gcode.respond_info(
-                f"ACE: Unplausible state in smart_unload detected. "
-                f"Current_tool_index={current_tool_index} but sensor clear - "
-                f"assuming already unloaded, updating state accordingly."
+                tr('ACE: Unplausible state in smart_unload detected. Current_tool_index={0} but sensor clear - assuming already unloaded, updating state accordingly.', current_tool_index)
             )
             self.state.set("ace_current_index", -1)
             self.state.set("ace_filament_pos", FILAMENT_STATE_BOWDEN)
@@ -1912,11 +1859,9 @@ class AceManager:
 
         # ===== Something is strange... Shouldn't reach here =====
         self.gcode.respond_info(
-            f"ACE: Invalid state: current_tool_index={current_tool_index} "
-            f"tool_index={tool_index} toolhead_triggered={toolhead_triggered} "
-            f"rdm_triggered={rdm_triggered}"
+            tr('ACE: Invalid state: current_tool_index={0} tool_index={1} toolhead_triggered={2} rdm_triggered={3}', current_tool_index, tool_index, toolhead_triggered, rdm_triggered)
         )
-        raise Exception("Unexpected state in smart_unload")
+        raise Exception(tr('Unexpected state in smart_unload'))
 
     def _cycling_unload_fallback(self, current_tool_index, attempted_tool_index,
                                  retract_length, retract_speed):
@@ -1978,7 +1923,7 @@ class AceManager:
         # CASE 1: No sensors triggered - path is clear
         if not toolhead_triggered and not rdm_triggered:
             self.gcode.respond_info(
-                "ACE: No sensors triggered - path clear, no unload needed"
+                tr('ACE: No sensors triggered - path clear, no unload needed')
             )
             self.state.set("ace_filament_pos", FILAMENT_STATE_BOWDEN)
             return True
@@ -1986,8 +1931,7 @@ class AceManager:
         # CASE 2: Toolhead sensor triggered - cycle with extruder retractions to identify tool
         if toolhead_triggered:
             self.gcode.respond_info(
-                f"ACE: Toolhead sensor triggered - cycling slots with test retractions "
-                f"({retract_length}mm at {retract_speed}mm/s) to identify loaded tool"
+                tr('ACE: Toolhead sensor triggered - cycling slots with test retractions ({0}mm at {1}mm/s) to identify loaded tool', retract_length, retract_speed)
             )
 
             if self._cycle_slots_with_sensor_check(
@@ -2012,8 +1956,7 @@ class AceManager:
             if not (rdm_triggered and self.has_rdm_sensor()):
                 return False
             self.gcode.respond_info(
-                "ACE: Toolhead-sensor cycling failed - escalating to "
-                "RDM-monitored cycling"
+                tr('ACE: Toolhead-sensor cycling failed - escalating to RDM-monitored cycling')
             )
 
         # CASE 3: RDM triggered (toolhead clear, or toolhead cycling failed) -
@@ -2040,9 +1983,7 @@ class AceManager:
             full_unload_length = parkposition_to_toolhead_length
 
             self.gcode.respond_info(
-                "ACE: RDM sensor triggered - "
-                f"Retracting and monitoring RDM sensor during ACE-only retraction "
-                f"({full_unload_length}mm at {rdm_retract_speed}mm/s)"
+                tr('ACE: RDM sensor triggered - Retracting and monitoring RDM sensor during ACE-only retraction ({0}mm at {1}mm/s)', full_unload_length, rdm_retract_speed)
             )
 
             return self._cycle_slots_with_sensor_check(
@@ -2058,7 +1999,7 @@ class AceManager:
             )
 
         # Should never reach here
-        self.gcode.respond_info("ACE: Unexpected sensor state in cycling")
+        self.gcode.respond_info(tr('ACE: Unexpected sensor state in cycling'))
         return False
 
     def _cycle_slots_with_sensor_check(
@@ -2102,8 +2043,7 @@ class AceManager:
                 start_slot_status = start_instance.inventory[start_slot].get("status", "empty")
                 if start_slot_status == "empty":
                     self.gcode.respond_info(
-                        f"ACE[{start_instance_num}]: Skipping prioritized current tool "
-                        f"slot {start_slot} (T{current_tool_index}) - empty"
+                        tr('ACE[{0}]: Skipping prioritized current tool slot {1} (T{2}) - empty', start_instance_num, start_slot, current_tool_index)
                     )
                 else:
                     slots_to_try.append((start_instance_num, start_slot, current_tool_index))
@@ -2117,7 +2057,7 @@ class AceManager:
                 slot_status = instance.inventory[slot].get("status", "empty")
                 if slot_status == "empty":
                     self.gcode.respond_info(
-                        f"ACE[{instance_num}]: Skipping slot {slot} (T{tool_num}) - empty"
+                        tr('ACE[{0}]: Skipping slot {1} (T{2}) - empty', instance_num, slot, tool_num)
                     )
                     continue
                 slots_to_try.append((instance_num, slot, tool_num))
@@ -2144,8 +2084,7 @@ class AceManager:
                     mstate["cleared"] = True
 
                     self.gcode.respond_info(
-                        f"ACE[{inst_num}]: {sname} cleared after {elapsed:.1f}s — "
-                        f"applying {overshoot_len}mm overshoot"
+                        tr('ACE[{0}]: {1} cleared after {2}s — applying {3}mm overshoot', inst_num, sname, f'{elapsed:.1f}', overshoot_len)
                     )
 
                     overshoot_time = overshoot_len / overshoot_spd
@@ -2160,7 +2099,7 @@ class AceManager:
 
         for instance_num, slot, tool_num in slots_to_try:
             self.gcode.respond_info(
-                f"ACE[{instance_num}]: Testing slot {slot} (T{tool_num}) via {sensor_name}"
+                tr('ACE[{0}]: Testing slot {1} (T{2}) via {3}', instance_num, slot, tool_num, sensor_name)
             )
 
             instance = self.instances[instance_num]
@@ -2185,13 +2124,12 @@ class AceManager:
 
                     sensor_state = sensor_readings[-1]
                     self.gcode.respond_info(
-                        f"ACE[{instance_num}]: Sensor {sensor_name} after retraction: "
-                        f"readings={sensor_readings}, final={'TRIGGERED' if sensor_state else 'CLEAR'}"
+                        tr('ACE[{0}]: Sensor {1} after retraction: readings={2}, final={3}', instance_num, sensor_name, sensor_readings, f"{('TRIGGERED' if sensor_state else 'CLEAR')}")
                     )
 
                     if not sensor_state:
                         self.gcode.respond_info(
-                            f"ACE[{instance_num}]: ✓ Sensor cleared! T{tool_num} identified"
+                            tr('ACE[{0}]: ✓ Sensor cleared! T{1} identified', instance_num, tool_num)
                         )
                         identified_tool = (instance_num, slot, tool_num)
                         break
@@ -2227,9 +2165,7 @@ class AceManager:
                             retract_speed, monitor_state,
                         )
                         self.gcode.respond_info(
-                            f"ACE[{instance_num}]: Sensor still triggered — "
-                            f"continuing with ACE-only retraction on slot {slot} "
-                            f"(max {continuation_max:.0f}mm @ {retract_speed}mm/s)"
+                            tr('ACE[{0}]: Sensor still triggered — continuing with ACE-only retraction on slot {1} (max {2}mm @ {3}mm/s)', instance_num, slot, f'{continuation_max:.0f}', retract_speed)
                         )
                         instance.wait_ready()
                         try:
@@ -2240,13 +2176,12 @@ class AceManager:
                         except Exception as e:
                             instance._stop_retract(slot)
                             self.gcode.respond_info(
-                                f"ACE[{instance_num}]: Retract error on slot {slot}: {e}"
+                                tr('ACE[{0}]: Retract error on slot {1}: {2}', instance_num, slot, e)
                             )
 
                         if monitor_state["cleared"]:
                             self.gcode.respond_info(
-                                f"ACE[{instance_num}]: ✓ Sensor cleared during "
-                                f"continuation! T{tool_num} identified"
+                                tr('ACE[{0}]: ✓ Sensor cleared during continuation! T{1} identified', instance_num, tool_num)
                             )
                             identified_tool = (instance_num, slot, tool_num)
                             break
@@ -2266,7 +2201,7 @@ class AceManager:
                     if instance._feed_assist_index >= 0:
                         active_fa = instance._feed_assist_index
                         self.gcode.respond_info(
-                            f"ACE[{instance_num}]: Disabling feed assist on slot {active_fa} before retraction"
+                            tr('ACE[{0}]: Disabling feed assist on slot {1} before retraction', instance_num, active_fa)
                         )
                         instance._disable_feed_assist(active_fa)
 
@@ -2295,9 +2230,7 @@ class AceManager:
                     )
 
                     self.gcode.respond_info(
-                        f"ACE[{instance_num}]: Cycling test — slot {slot} (T{tool_num}), "
-                        f"max {test_length:.0f}mm @ {retract_speed}mm/s, "
-                        f"overshoot {overshoot_length}mm"
+                        tr('ACE[{0}]: Cycling test — slot {1} (T{2}), max {3}mm @ {4}mm/s, overshoot {5}mm', instance_num, slot, tool_num, f'{test_length:.0f}', retract_speed, overshoot_length)
                     )
 
                     instance.wait_ready()
@@ -2309,21 +2242,19 @@ class AceManager:
                     except Exception as e:
                         instance._stop_retract(slot)
                         self.gcode.respond_info(
-                            f"ACE[{instance_num}]: Retract error on slot {slot}: {e}"
+                            tr('ACE[{0}]: Retract error on slot {1}: {2}', instance_num, slot, e)
                         )
 
                     if monitor_state["cleared"]:
                         elapsed = time.time() - monitor_state["start_time"]
                         self.gcode.respond_info(
-                            f"ACE[{instance_num}]: ✓ T{tool_num} identified via "
-                            f"{sensor_name} monitoring in {elapsed:.1f}s"
+                            tr('ACE[{0}]: ✓ T{1} identified via {2} monitoring in {3}s', instance_num, tool_num, sensor_name, f'{elapsed:.1f}')
                         )
                         identified_tool = (instance_num, slot, tool_num)
                     else:
                         elapsed = time.time() - monitor_state["start_time"]
                         self.gcode.respond_info(
-                            f"ACE[{instance_num}]: {sensor_name} not cleared by "
-                            f"slot {slot} after {elapsed:.1f}s — wrong slot"
+                            tr('ACE[{0}]: {1} not cleared by slot {2} after {3}s — wrong slot', instance_num, sensor_name, slot, f'{elapsed:.1f}')
                         )
 
                     if identified_tool is not None:
@@ -2331,12 +2262,12 @@ class AceManager:
 
             except Exception as e:
                 self.gcode.respond_info(
-                    f"ACE[{instance_num}]: Error testing slot {slot} via {sensor_name}: {e}"
+                    tr('ACE[{0}]: Error testing slot {1} via {2}: {3}', instance_num, slot, sensor_name, e)
                 )
                 continue
 
         if identified_tool is None:
-            self.gcode.respond_info(f"ACE: Failed to identify loaded tool via {sensor_name}")
+            self.gcode.respond_info(tr('ACE: Failed to identify loaded tool via {0}', sensor_name))
             return False
 
         # Complete unload if using extruder mode (CASE 2)
@@ -2349,12 +2280,11 @@ class AceManager:
 
             try:
                 self.gcode.respond_info(
-                    f"ACE[{instance_num}]: Completing unload of T{tool_num} "
-                    f"(remaining: {remaining_length}mm)"
+                    tr('ACE[{0}]: Completing unload of T{1} (remaining: {2}mm)', instance_num, tool_num, remaining_length)
                 )
                 instance._smart_unload_slot(slot, length=remaining_length)
             except Exception as e:
-                self.gcode.respond_info(f"ACE[{instance_num}]: Error during full unload: {e}")
+                self.gcode.respond_info(tr('ACE[{0}]: Error during full unload: {1}', instance_num, e))
                 return False
 
         # Verify path is clear
@@ -2363,11 +2293,11 @@ class AceManager:
                 "ace_filament_pos", FILAMENT_STATE_BOWDEN
             )
             self.gcode.respond_info(
-                f"ACE: Tool {identified_tool[2]} identified and unloaded successfully"
+                tr('ACE: Tool {0} identified and unloaded successfully', identified_tool[2])
             )
             return True
         else:
-            self.gcode.respond_info("ACE: Path still blocked after unload")
+            self.gcode.respond_info(tr('ACE: Path still blocked after unload'))
             return False
 
     def smart_load(self):
@@ -2389,7 +2319,7 @@ class AceManager:
             bool: True if all slots loaded successfully, False otherwise
         """
         if not self.is_filament_path_free():
-            self.gcode.respond_info("ACE: Cannot start smart_load - " "filament path is blocked")
+            self.gcode.respond_info(tr('ACE: Cannot start smart_load - filament path is blocked'))
             return False
 
         # Determine which sensor to use for verification
@@ -2398,7 +2328,7 @@ class AceManager:
         sensor_name = "RDM" if use_rdm else "toolhead"
 
         self.gcode.respond_info(
-            f"ACE: Smart load using {sensor_name} sensor for verification"
+            tr('ACE: Smart load using {0} sensor for verification', sensor_name)
         )
 
         success_count = 0
@@ -2418,13 +2348,13 @@ class AceManager:
                 total_slots += 1
                 tool_num = instance.tool_offset + slot
 
-                self.gcode.respond_info(f"ACE[{instance.instance_num}]: " f"Loading slot {slot} (T{tool_num})")
+                self.gcode.respond_info(tr('ACE[{0}]: Loading slot {1} (T{2})', instance.instance_num, slot, tool_num))
 
                 try:
                     if not use_rdm:
                         self.route_to_tool(tool_num, FEEDER_ACE)
                     # Step 1: Feed to verification sensor
-                    self.gcode.respond_info(f"ACE: Feeding slot {slot} to {sensor_name} sensor")
+                    self.gcode.respond_info(tr('ACE: Feeding slot {0} to {1} sensor', slot, sensor_name))
                     instance._feed_filament_to_verification_sensor(
                         slot,
                         verification_sensor,
@@ -2435,9 +2365,7 @@ class AceManager:
                     if not self.get_switch_state(verification_sensor):
                         # Failure case
                         self.gcode.respond_info(
-                            f"ACE[{instance.instance_num}]: "
-                            f"{sensor_name} sensor not triggered after "
-                            f"feeding slot {slot}"
+                            tr('ACE[{0}]: {1} sensor not triggered after feeding slot {2}', instance.instance_num, sensor_name, slot)
                         )
                         instance._stop_feed(slot)
 
@@ -2448,14 +2376,13 @@ class AceManager:
                             park_distance = instance.parkposition_to_toolhead_length
 
                         self.gcode.respond_info(
-                            f"ACE: Safety retracting slot {slot} to park position to avoid jams"
-                            f"({park_distance}mm)"
+                            tr('ACE: Safety retracting slot {0} to park position to avoid jams({1}mm)', slot, park_distance)
                         )
                         instance._retract(slot, length=park_distance, speed=instance.retract_speed)
                         continue
 
                     # Happy path
-                    self.gcode.respond_info(f"ACE: {sensor_name} sensor triggered for slot {slot}")
+                    self.gcode.respond_info(tr('ACE: {0} sensor triggered for slot {1}', sensor_name, slot))
 
                     if use_rdm:
                         self.state.set("ace_filament_pos", FILAMENT_STATE_SPLITTER)
@@ -2470,34 +2397,33 @@ class AceManager:
                         park_distance = instance.parkposition_to_toolhead_length
 
                     self.gcode.respond_info(
-                        f"ACE: Retracting slot {slot} to park "
-                        f"({park_distance}mm from {sensor_name})"
+                        tr('ACE: Retracting slot {0} to park ({1}mm from {2})', slot, park_distance, sensor_name)
                     )
                     instance._retract(slot, length=park_distance, speed=instance.retract_speed)
 
                     # Step 3: Verify path is still clear
                     if not self.is_filament_path_free():
                         self.gcode.respond_info(
-                            f"ACE[{instance.instance_num}]: " f"Path not clear after parking slot {slot}"
+                            tr('ACE[{0}]: Path not clear after parking slot {1}', instance.instance_num, slot)
                         )
                         continue
 
-                    self.gcode.respond_info(f"ACE[{instance.instance_num}]: " f"Slot {slot} loaded successfully")
+                    self.gcode.respond_info(tr('ACE[{0}]: Slot {1} loaded successfully', instance.instance_num, slot))
                     # A retract the slot's empty report cut short did not park anything
                     if not instance._last_retract_early_stopped:
                         instance.set_slot_park_state(slot, SLOT_PARK_STATE_PARKED)
                     success_count += 1
 
                 except Exception as e:
-                    self.gcode.respond_info(f"ACE[{instance.instance_num}]: " f"Error loading slot {slot}: {e}")
+                    self.gcode.respond_info(tr('ACE[{0}]: Error loading slot {1}: {2}', instance.instance_num, slot, e))
 
         if success_count > 0:
             self.state.set("ace_filament_pos", FILAMENT_STATE_BOWDEN)
             self.state.set("ace_current_index", -1)
-            self.gcode.respond_info(f"ACE: Smart load complete - {success_count}/{total_slots} " f"slots loaded")
+            self.gcode.respond_info(tr('ACE: Smart load complete - {0}/{1} slots loaded', success_count, total_slots))
             return success_count == total_slots
         else:
-            self.gcode.respond_info("ACE: Smart load - no slots loaded")
+            self.gcode.respond_info(tr('ACE: Smart load - no slots loaded'))
             return False
 
     def check_tool(self, tool_index):
@@ -2508,14 +2434,14 @@ class AceManager:
         the filament does not arrive, or it does not clear again."""
         instance, slot = get_ace_instance_and_slot_for_tool(tool_index)
         if instance is None:
-            raise Exception(f"T{tool_index} is not an ACE tool")
+            raise Exception(tr('T{0} is not an ACE tool', tool_index))
         if instance.inventory[slot].get("status", "empty") == "empty":
-            raise Exception(f"T{tool_index}: slot empty")
+            raise Exception(tr('T{0}: slot empty', tool_index))
         self.route_to_tool(tool_index, FEEDER_ACE)
         if self.get_switch_state(SENSOR_TOOLHEAD):
             # Whose filament that is nobody knows: this slot's pull back
             # would move something else's.
-            raise Exception(f"T{tool_index}: the toolhead sensor already sees filament")
+            raise Exception(tr('T{0}: the toolhead sensor already sees filament', tool_index))
         try:
             instance._feed_filament_to_verification_sensor(
                 slot, SENSOR_TOOLHEAD, instance.toolchange_load_length)
@@ -2531,9 +2457,9 @@ class AceManager:
                           speed=instance.retract_speed)
         self.state.set("ace_filament_pos", FILAMENT_STATE_BOWDEN)
         if not reached:
-            raise Exception(f"T{tool_index} did not reach the toolhead (tangled?)")
+            raise Exception(tr('T{0} did not reach the toolhead (tangled?)', tool_index))
         if self.get_switch_state(SENSOR_TOOLHEAD):
-            raise Exception(f"T{tool_index} stuck at the toolhead")
+            raise Exception(tr('T{0} stuck at the toolhead', tool_index))
         if not instance._last_retract_early_stopped:
             instance.set_slot_park_state(slot, SLOT_PARK_STATE_PARKED)
 
@@ -2554,10 +2480,10 @@ class AceManager:
                 for slot in saved_inv:
                     slot.pop("rgba", None)
                 instance.inventory = saved_inv
-                self.gcode.respond_info(f"ACE[{instance.instance_num}]: Loaded persisted inventory")
+                self.gcode.respond_info(tr('ACE[{0}]: Loaded persisted inventory', instance.instance_num))
             else:
                 instance.inventory = create_inventory(SLOTS_PER_ACE)
-                self.gcode.respond_info(f"ACE[{instance.instance_num}]: " f"Initialized new inventory")
+                self.gcode.respond_info(tr('ACE[{0}]: Initialized new inventory', instance.instance_num))
 
     def _sync_inventory_to_persistent(self, instance_num=None, flush=True):
         """
@@ -2575,7 +2501,7 @@ class AceManager:
 
         if instance_num is not None:
             if instance_num >= len(self.instances):
-                self.gcode.respond_info(f"ACE: Invalid instance number {instance_num}")
+                self.gcode.respond_info(tr('ACE: Invalid instance number {0}', instance_num))
                 return
 
             instance = self.instances[instance_num]
@@ -2619,7 +2545,7 @@ class AceManager:
         if self._ace_pro_enabled:
             self.runout_monitor.start_monitoring()
 
-        self.gcode.respond_info("ACE: Starting ACE support state monitor")
+        self.gcode.respond_info(tr('ACE: Starting ACE support state monitor'))
         self._ace_state_timer = self.reactor.register_timer(self._monitor_ace_state, self.reactor.NOW)
 
     def _stop_monitoring(self):
@@ -2666,13 +2592,12 @@ class AceManager:
             if (out_ace is not None
                     and out_ace._feed_assist_index == out_slot):
                 self.gcode.respond_info(
-                    f"ACE: Disabling feed assist on T{tool_index} - {reason}"
+                    tr('ACE: Disabling feed assist on T{0} - {1}', tool_index, reason)
                 )
                 out_ace._disable_feed_assist(out_slot)
         except Exception as e:
             self.gcode.respond_info(
-                f"ACE: Warning - could not disable feed "
-                f"assist for T{tool_index}: {e}"
+                tr('ACE: Warning - could not disable feed assist for T{0}: {1}', tool_index, e)
             )
 
     def ensure_tool_slot_loaded(self, tool_index):
@@ -2713,10 +2638,7 @@ class AceManager:
         if live_empty or inv_empty:
             source = "device" if live_empty else "inventory"
             raise ValueError(
-                f"ACE[{instance.instance_num}] slot {slot} (T{tool_index}) is "
-                f"EMPTY ({source}-reported) - insert a spool and retry. "
-                f"Aborted before any filament movement - the previously "
-                f"loaded tool (if any) is untouched."
+                tr('ACE[{0}] slot {1} (T{2}) is EMPTY ({3}-reported) - insert a spool and retry. Aborted before any filament movement - the previously loaded tool (if any) is untouched.', instance.instance_num, slot, tool_index, source)
             )
 
     def verify_feed_assist_for_tool(self, tool_index):
@@ -2739,8 +2661,7 @@ class AceManager:
             return False
         if not instance.serial_mgr.is_connected():
             self.gcode.respond_info(
-                f"ACE: Resume feed assist check skipped for T{tool_index} - "
-                f"ACE[{instance.instance_num}] not connected"
+                tr('ACE: Resume feed assist check skipped for T{0} - ACE[{1}] not connected', tool_index, instance.instance_num)
             )
             return False
 
@@ -2773,9 +2694,7 @@ class AceManager:
             pending_target = int(self.state.get("ace_target_index", -1))
             if pending_target != -1 and pending_target != tool_index:
                 self.gcode.respond_info(
-                    f"ACE: Resume feed assist check skipped for T{tool_index} "
-                    f"- unconfirmed toolchange to T{pending_target} pending "
-                    f"(its retry owns assist)"
+                    tr('ACE: Resume feed assist check skipped for T{0} - unconfirmed toolchange to T{1} pending (its retry owns assist)', tool_index, pending_target)
                 )
                 return False
             pos = self.state.get("ace_filament_pos", None)
@@ -2789,10 +2708,7 @@ class AceManager:
                 pass
             if pos is not None and not pos_loaded and not sensor_loaded:
                 self.gcode.respond_info(
-                    f"ACE: NOT re-enabling feed assist for T{tool_index} - "
-                    f"tool is not loaded (filament_pos='{pos}', toolhead "
-                    f"sensor clear). Assist on an unloaded tool would push "
-                    f"parked filament into the path."
+                    tr("ACE: NOT re-enabling feed assist for T{0} - tool is not loaded (filament_pos='{1}', toolhead sensor clear). Assist on an unloaded tool would push parked filament into the path.", tool_index, pos)
                 )
                 return False
         except (AttributeError, TypeError, ValueError):
@@ -2801,15 +2717,14 @@ class AceManager:
         if instance._get_current_feed_assist_index() == slot:
             return True
         self.gcode.respond_info(
-            f"ACE: Feed assist not active on resumed tool T{tool_index} - "
-            f"re-enabling (ACE[{instance.instance_num}] slot {slot})"
+            tr('ACE: Feed assist not active on resumed tool T{0} - re-enabling (ACE[{1}] slot {2})', tool_index, instance.instance_num, slot)
         )
         try:
             instance._enable_feed_assist(slot)
             return True
         except Exception as e:
             self.gcode.respond_info(
-                f"ACE: Failed to re-enable feed assist on T{tool_index}: {e}"
+                tr('ACE: Failed to re-enable feed assist on T{0}: {1}', tool_index, e)
             )
             return False
 
@@ -2834,7 +2749,7 @@ class AceManager:
             value = ace_pin.get_status(self.reactor.monotonic()).get("value", 0.0)
             return bool(float(value) > 0.5)
         except Exception as e:
-            self.gcode.respond_info(f"ACE: Could not read ACE_Pro pin default: {e}")
+            self.gcode.respond_info(tr('ACE: Could not read ACE_Pro pin default: {0}', e))
             return default
 
     def get_ace_global_enabled(self):
@@ -2856,7 +2771,7 @@ class AceManager:
             status = self.ace_pin.get_status(self.reactor.monotonic())
             return bool(status.get("value", 0))
         except Exception as e:
-            self.gcode.respond_info(f"ACE: Error reading ACE_Pro pin: {e}")
+            self.gcode.respond_info(tr('ACE: Error reading ACE_Pro pin: {0}', e))
             return False
 
     def update_ace_support_active_state(self):
@@ -2876,7 +2791,7 @@ class AceManager:
             self.runout_monitor.stop_monitoring()
 
             self.gcode.respond_info(
-                "ACE: ACE Pro disabled - Standard Klipper sensors restored"
+                tr('ACE: ACE Pro disabled - Standard Klipper sensors restored')
             )
             self._ace_pro_enabled = False
 
@@ -2891,7 +2806,7 @@ class AceManager:
             self.runout_monitor.start_monitoring()
 
             self.gcode.respond_info(
-                "ACE: ACE Pro enabled - ACE runout monitoring active"
+                tr('ACE: ACE Pro enabled - ACE runout monitoring active')
             )
             self._ace_pro_enabled = True
 
@@ -2930,7 +2845,7 @@ class AceManager:
             self._flush_if_idle(eventtime)
 
         except Exception as e:
-            self.gcode.respond_info(f"ACE: Error in ACE state monitor: {e}")
+            self.gcode.respond_info(tr('ACE: Error in ACE state monitor: {0}', e))
 
         # Return next check time (2 seconds)
         return eventtime + 2.0
@@ -3012,8 +2927,7 @@ class AceManager:
             # Log when connection becomes stable again
             if is_stable and not was_stable and prev_status:
                 self.gcode.respond_info(
-                    f"ACE[{instance_num}]: Connection stabilized "
-                    f"(connected for {status['time_connected']:.0f}s)"
+                    tr('ACE[{0}]: Connection stabilized (connected for {1}s)', instance_num, f"{status['time_connected']:.0f}")
                 )
                 # Clear dialog if all instances are now stable
                 if self._connection_issue_shown:
@@ -3102,10 +3016,7 @@ class AceManager:
 
         self._fast_disconnect_pause_fired = instance.instance_num
         self.gcode.respond_info(
-            f"ACE: ACE[{instance.instance_num}] feeding active tool "
-            f"T{current_tool} disconnected for {disconnected_for:.0f}s "
-            f"(limit {timeout:.0f}s, protocol {instance.protocol_name}) - "
-            f"pausing print before the extruder starves"
+            tr('ACE: ACE[{0}] feeding active tool T{1} disconnected for {2}s (limit {3}s, protocol {4}) - pausing print before the extruder starves', instance.instance_num, current_tool, f'{disconnected_for:.0f}', f'{timeout:.0f}', instance.protocol_name)
         )
         issue_info = [{
             "instance": instance.instance_num,
@@ -3142,32 +3053,31 @@ class AceManager:
         instance_details = []
         for info in unstable_instances:
             if not info["connected"]:
-                status = "disconnected"
+                status = tr('disconnected')
             elif info["recent_reconnects"] >= 3:
                 status = (
-                    f"unstable ({info['recent_reconnects']} reconnects "
-                    f"in {info.get('window_seconds', 180)}s)"
+                    tr('unstable ({0} reconnects in {1}s)', info['recent_reconnects'], f"{info.get('window_seconds', 180)}")
                 )
             else:
-                status = f"stabilizing ({info['time_connected']:.0f}s connected)"
+                status = tr('stabilizing ({0}s connected)', f"{info['time_connected']:.0f}")
             instance_details.append(f"ACE {info['instance']}: {status}")
 
         details_str = ", ".join(instance_details)
 
         if state == "printing" and affects_print:
             self.gcode.respond_info(
-                f"ACE: Connection issue detected during print - {details_str}"
+                tr('ACE: Connection issue detected during print - {0}', details_str)
             )
             self._pause_for_connection_issue(unstable_instances)
         elif state == "paused":
             self.gcode.respond_info(
-                f"ACE: Connection issue detected - {details_str}"
+                tr('ACE: Connection issue detected - {0}', details_str)
             )
             self._show_connection_issue_dialog(unstable_instances, is_printing=True)
         else:
             # Just show informational dialog
             self.gcode.respond_info(
-                f"ACE: Connection issue detected - {details_str}"
+                tr('ACE: Connection issue detected - {0}', details_str)
             )
             self._show_connection_issue_dialog(unstable_instances, is_printing=False)
 
@@ -3187,29 +3097,27 @@ class AceManager:
             is_printing: If True, show resume/cancel buttons; if False, just info
         """
         self.gcode.run_script_from_command(
-            'RESPOND TYPE=command MSG="action:prompt_begin ACE Connection Issue"'
+            'RESPOND TYPE=command MSG="action:prompt_begin ' + tr('ACE Connection Issue') + '"'
         )
 
         # Build instance details
         instance_details = []
         for info in unstable_instances:
             if not info["connected"]:
-                status = "disconnected"
+                status = tr('disconnected')
             elif info["recent_reconnects"] >= 3:
-                status = f"unstable ({info['recent_reconnects']} reconnects/min)"
+                status = tr('unstable ({0} reconnects/min)', info['recent_reconnects'])
             else:
-                status = f"stabilizing ({info['time_connected']:.0f}s)"
+                status = tr('stabilizing ({0}s)', f"{info['time_connected']:.0f}")
             instance_details.append(f"ACE {info['instance']}: {status}")
 
         if is_printing:
             prompt_text = (
-                f"Print paused: ACE connection unstable. {' | '.join(instance_details)}. "
-                f"Please fix the issue, then use RESUME to continue or CANCEL_PRINT to abort."
+                tr('Print paused: ACE connection unstable. {0}. Please fix the issue, then use RESUME to continue or CANCEL_PRINT to abort.', f"{' | '.join(instance_details)}")
             )
         else:
             prompt_text = (
-                f"ACE connection issue detected. {' | '.join(instance_details)}. "
-                f"Please check connections and verify ACE unit is powered on."
+                tr('ACE connection issue detected. {0}. Please check connections and verify ACE unit is powered on.', f"{' | '.join(instance_details)}")
             )
 
         self.gcode.run_script_from_command(
@@ -3218,8 +3126,7 @@ class AceManager:
 
         # Just a dismiss button for all cases
         self.gcode.run_script_from_command(
-            'RESPOND TYPE=command MSG="action:prompt_footer_button Dismiss|'
-            'RESPOND TYPE=command MSG=action:prompt_end|secondary"'
+            'RESPOND TYPE=command MSG="action:prompt_footer_button ' + tr('Dismiss') + '|RESPOND TYPE=command MSG=action:prompt_end|secondary"'
         )
 
         self.gcode.run_script_from_command(
@@ -3232,9 +3139,9 @@ class AceManager:
             self.gcode.run_script_from_command(
                 'RESPOND TYPE=command MSG="action:prompt_end"'
             )
-            self.gcode.respond_info("ACE: Connection restored - dialog closed")
+            self.gcode.respond_info(tr('ACE: Connection restored - dialog closed'))
         except Exception as e:
-            self.gcode.respond_info(f"ACE: Error closing dialog: {e}")
+            self.gcode.respond_info(tr('ACE: Error closing dialog: {0}', e))
 
     @toolchange_in_progress_guard
     def perform_tool_change(self, current_tool, target_tool, is_endless_spool=False):
@@ -3292,13 +3199,12 @@ class AceManager:
                 if inv_temp > 0:
                     target_temp = inv_temp
                     self.gcode.respond_info(
-                        f"ACE: Target tool T{target_tool} inventory temp: {target_temp}°C"
+                        tr('ACE: Target tool T{0} inventory temp: {1}°C', target_tool, target_temp)
                     )
 
         if (toolhead_sensor or (rdm_sensor and not resuming)) and (filament_pos == FILAMENT_STATE_BOWDEN):
             self.gcode.respond_info(
-                f"ACE: PLAUSIBILITY MISMATCH - Sensors show filament present "
-                f"but state='{filament_pos}'. Performing smart_unload to clear path. May help or not..."
+                tr("ACE: PLAUSIBILITY MISMATCH - Sensors show filament present but state='{0}'. Performing smart_unload to clear path. May help or not...", filament_pos)
             )
 
             # smart_unload may drive extruder moves: prepare_toolhead re-reads
@@ -3311,7 +3217,7 @@ class AceManager:
 
             success = self.smart_unload(tool_index=current_tool if current_tool >= 0 else -1, keep_heater=True)
             if not success:
-                raise Exception("Failed to clear filament path - plausibility check failed")
+                raise Exception(tr('Failed to clear filament path - plausibility check failed'))
             # Hand the nozzle target back as it was before the recovery heat-up:
             # the PRE macro decides "printing vs. manual" from the current target.
             if recovery_prev_target is not None:
@@ -3326,13 +3232,12 @@ class AceManager:
 
         if not toolhead_sensor and rdm_sensor and (filament_pos == FILAMENT_STATE_SPLITTER):
             self.gcode.respond_info(
-                f"ACE: WARNING: Toolhead clear, but filament detected at RDM, "
-                f"state='{filament_pos}'. Performing smart_unload to clear path."
+                tr("ACE: WARNING: Toolhead clear, but filament detected at RDM, state='{0}'. Performing smart_unload to clear path.", filament_pos)
             )
 
             success = self.smart_unload(tool_index=current_tool if current_tool >= 0 else -1, keep_heater=True)
             if not success:
-                raise Exception("Failed to clear RMS filament path")
+                raise Exception(tr('Failed to clear RMS filament path'))
             self.gcode.run_script_from_command("G92 E0")
             self.gcode.run_script_from_command("M400")
             current_tool = -1
@@ -3349,29 +3254,11 @@ class AceManager:
                 # ===== DETECT INVALID STATE: Nozzle has filament but RDM is empty =====
                 if filament_pos == FILAMENT_STATE_NOZZLE and sensor_has_filament and not rdm_has_filament:
                     self.gcode.respond_info(
-                        f"ACE: ⚠ INVALID STATE DETECTED - Tool {target_tool} marked as loaded\n"
-                        f"  State: filament_pos='nozzle'\n"
-                        f"  Toolhead sensor: {'TRIGGERED' if sensor_has_filament else 'clear'}\n"
-                        f"  RDM sensor: {'TRIGGERED' if rdm_has_filament else 'CLEAR'}\n"
-                        f"  PROBLEM: filament_pos='nozzle' means the strand should\n"
-                        f"    span the RDM as well, so persisted state and sensors\n"
-                        f"    disagree.  Nothing has been fed or retracted - this is\n"
-                        f"    a consistency check, NOT a failed load.\n"
-                        f"  CAUSE: an incomplete unload or broken path, OR an RDM\n"
-                        f"    sensor that is not reporting filament it can see.\n"
-                        f"  SOLUTION: confirm the RDM reading first with\n"
-                        f"    QUERY_FILAMENT_SENSOR SENSOR=<rdm sensor name>.  If the\n"
-                        f"    path really is broken, clear it manually or use\n"
-                        f"    ACE_CHANGE_TOOL TOOL=-1 to force unload."
+                        tr("ACE: ⚠ INVALID STATE DETECTED - Tool {0} marked as loaded\n  State: filament_pos='nozzle'\n  Toolhead sensor: {1}\n  RDM sensor: {2}\n  PROBLEM: filament_pos='nozzle' means the strand should\n    span the RDM as well, so persisted state and sensors\n    disagree.  Nothing has been fed or retracted - this is\n    a consistency check, NOT a failed load.\n  CAUSE: an incomplete unload or broken path, OR an RDM\n    sensor that is not reporting filament it can see.\n  SOLUTION: confirm the RDM reading first with\n    QUERY_FILAMENT_SENSOR SENSOR=<rdm sensor name>.  If the\n    path really is broken, clear it manually or use\n    ACE_CHANGE_TOOL TOOL=-1 to force unload.", target_tool, f"{('TRIGGERED' if sensor_has_filament else 'clear')}", f"{('TRIGGERED' if rdm_has_filament else 'CLEAR')}")
                     )
 
                     raise Exception(
-                        f"Invalid filament state for T{target_tool}: state says "
-                        f"'nozzle' but the RDM sensor is empty, so persisted state "
-                        f"and sensors disagree. No filament was moved. Verify the "
-                        f"RDM sensor reports filament; if the path really is broken, "
-                        f"manual intervention is required - use ACE_CHANGE_TOOL "
-                        f"TOOL=-1 to force unload, or clear the path manually."
+                        tr("Invalid filament state for T{0}: state says 'nozzle' but the RDM sensor is empty, so persisted state and sensors disagree. No filament was moved. Verify the RDM sensor reports filament; if the path really is broken, manual intervention is required - use ACE_CHANGE_TOOL TOOL=-1 to force unload, or clear the path manually.", target_tool)
                     )
 
             if filament_pos == FILAMENT_STATE_NOZZLE:
@@ -3390,14 +3277,12 @@ class AceManager:
                             # already 'busy' because feed assist is active, and _enable_feed_assist
                             # starts with wait_ready() which would deadlock.
                             self.gcode.respond_info(
-                                f"ACE: Tool {target_tool} already loaded - "
-                                f"feed assist already active on slot {target_local_slot}"
+                                tr('ACE: Tool {0} already loaded - feed assist already active on slot {1}', target_tool, target_local_slot)
                             )
                         else:
                             # Feed assist lost (e.g. after ACE power cycle) - restore it.
                             self.gcode.respond_info(
-                                f"ACE: Tool {target_tool} already loaded - "
-                                f"re-enabling feed assist on slot {target_local_slot}"
+                                tr('ACE: Tool {0} already loaded - re-enabling feed assist on slot {1}', target_tool, target_local_slot)
                             )
                             target_ace._enable_feed_assist(target_local_slot)
 
@@ -3408,8 +3293,7 @@ class AceManager:
                 else:
                     # State says loaded but sensor is EMPTY - state is WRONG
                     self.gcode.respond_info(
-                        "ACE: ✗ STATE MISMATCH - filament_pos='nozzle' but sensor is EMPTY! "
-                        "Correcting state and proceeding with normal load."
+                        tr("ACE: ✗ STATE MISMATCH - filament_pos='nozzle' but sensor is EMPTY! Correcting state and proceeding with normal load.")
                     )
                     if self.get_switch_state(SENSOR_RDM):
                         filament_pos = FILAMENT_STATE_SPLITTER
@@ -3418,22 +3302,20 @@ class AceManager:
                         filament_pos = FILAMENT_STATE_BOWDEN
                         self.state.set("ace_filament_pos", filament_pos)
                     self.gcode.respond_info(
-                        f"ACE: filament_pos for Tool {target_tool} changed to "
-                        f"assumed filament_pos='{filament_pos}'"
+                        tr("ACE: filament_pos for Tool {0} changed to assumed filament_pos='{1}'", target_tool, filament_pos)
                     )
                     # Fall through to normal toolchange logic below
 
             # So, filament state is not NOZZLE if we reach this point, but we have
             # assumingly an active/current tool loaded. Try to find out the real state
             self.gcode.respond_info(
-                f"ACE: Tool {target_tool} marked as current but "
-                f"filament_pos='{filament_pos}', checking sensors..."
+                tr("ACE: Tool {0} marked as current but filament_pos='{1}', checking sensors...", target_tool, filament_pos)
             )
 
             # Check toolhead sensor, if it shows filament we assume tool is loaded and persiststate was wrong
             if sensor_has_filament:
                 self.gcode.respond_info(
-                    "ACE: Toolhead sensor triggered - filament present. Correcting state to 'nozzle'"
+                    tr("ACE: Toolhead sensor triggered - filament present. Correcting state to 'nozzle'")
                 )
                 self.state.set("ace_filament_pos", FILAMENT_STATE_NOZZLE)
                 # Confirmed loaded (sensor-corrected) -- nothing left in
@@ -3445,19 +3327,16 @@ class AceManager:
                 # If either sensor shows filament, we assume tool is loaded
                 if not self.is_filament_path_free():
                     self.gcode.respond_info(
-                        f"ACE: WARNING - Tool {target_tool} marked as current but "
-                        f"state is:'{filament_pos} and sensor report path is blocked. "
-                        f"Attempting to clear path."
+                        tr("ACE: WARNING - Tool {0} marked as current but state is:'{1} and sensor report path is blocked. Attempting to clear path.", target_tool, filament_pos)
                     )
                     success = self.smart_unload(tool_index=-1, keep_heater=True)
                     if not success:
                         raise Exception(
-                            f"Cannot proceed with tool {target_tool} - filament path is jammed. "
-                            f"Manual intervention required."
+                            tr('Cannot proceed with tool {0} - filament path is jammed. Manual intervention required.', target_tool)
                         )
 
                 self.gcode.respond_info(
-                    f"ACE: Tool {target_tool} path cleared, proceeding with normal load."
+                    tr('ACE: Tool {0} path cleared, proceeding with normal load.', target_tool)
                 )
 
         if current_tool != -1 and not is_endless_spool:
@@ -3472,14 +3351,13 @@ class AceManager:
         # ===== UNLOAD CURRENT TOOL =====
         if current_tool != -1 and not is_endless_spool:
             filament_pos = self.state.get("ace_filament_pos", FILAMENT_STATE_BOWDEN)
-            self.gcode.respond_info(f"ACE: Current filament_pos before unload: {filament_pos}")
+            self.gcode.respond_info(tr('ACE: Current filament_pos before unload: {0}', filament_pos))
             if (filament_pos in [FILAMENT_STATE_NOZZLE, FILAMENT_STATE_SPLITTER]):
                 # Trust sensors over persisted state.
                 if self.is_filament_path_free():
                     # All sensors report clear - state is stale/wrong, correct it.
                     self.gcode.respond_info(
-                        f"ACE: WARNING: State says '{filament_pos}' but sensors report path CLEAR - "
-                        f"trusting sensors, correcting state to bowden, skipping unload."
+                        tr("ACE: WARNING: State says '{0}' but sensors report path CLEAR - trusting sensors, correcting state to bowden, skipping unload.", filament_pos)
                     )
                     self.state.set("ace_filament_pos", FILAMENT_STATE_BOWDEN)
                 else:
@@ -3487,39 +3365,38 @@ class AceManager:
                     # Also fix state if toolhead sensor shows filament has advanced further.
                     if filament_pos == FILAMENT_STATE_SPLITTER and self.get_switch_state(SENSOR_TOOLHEAD):
                         self.gcode.respond_info(
-                            f"ACE: State was '{FILAMENT_STATE_SPLITTER}' but toolhead sensor is "
-                            f"TRIGGERED - correcting to '{FILAMENT_STATE_NOZZLE}' before unload."
+                            tr("ACE: State was '{0}' but toolhead sensor is TRIGGERED - correcting to '{1}' before unload.", FILAMENT_STATE_SPLITTER, FILAMENT_STATE_NOZZLE)
                         )
                         filament_pos = FILAMENT_STATE_NOZZLE
                         self.state.set("ace_filament_pos", FILAMENT_STATE_NOZZLE)
 
-                    self.gcode.respond_info(f"ACE: Tool {current_tool} marked as loaded, performing unload")
+                    self.gcode.respond_info(tr('ACE: Tool {0} marked as loaded, performing unload', current_tool))
                     # smart_unload reports its own success.
                     success = self.smart_unload(tool_index=current_tool, keep_heater=True)
                     if not success:
-                        raise Exception(f"Failed to unload tool {current_tool}")
+                        raise Exception(tr('Failed to unload tool {0}', current_tool))
 
             elif filament_pos == FILAMENT_STATE_BOWDEN:
                 self.gcode.respond_info(
-                    f"ACE: Tool {current_tool} not loaded (filament_pos='{filament_pos}'), skipping unload"
+                    tr("ACE: Tool {0} not loaded (filament_pos='{1}'), skipping unload", current_tool, filament_pos)
                 )
 
             else:
-                self.gcode.respond_info(f"ACE: Unknown filament_pos='{filament_pos}', checking sensors...")
+                self.gcode.respond_info(tr("ACE: Unknown filament_pos='{0}', checking sensors...", filament_pos))
                 if self.get_switch_state(SENSOR_TOOLHEAD):
-                    self.gcode.respond_info("ACE: Toolhead sensor triggered, performing unload")
+                    self.gcode.respond_info(tr('ACE: Toolhead sensor triggered, performing unload'))
                     success = self.smart_unload(tool_index=current_tool, keep_heater=True)
                     if not success:
-                        raise Exception(f"Failed to unload tool {current_tool}")
+                        raise Exception(tr('Failed to unload tool {0}', current_tool))
                 else:
-                    self.gcode.respond_info("ACE: No filament at toolhead, correcting state to bowden (unloaded)")
+                    self.gcode.respond_info(tr('ACE: No filament at toolhead, correcting state to bowden (unloaded)'))
                     self.state.set("ace_filament_pos", FILAMENT_STATE_BOWDEN)
 
         elif current_tool == -1:
-            self.gcode.respond_info("ACE: No current tool loaded, skipping unload")
+            self.gcode.respond_info(tr('ACE: No current tool loaded, skipping unload'))
         elif is_endless_spool:
             self.gcode.respond_info(
-                f"ACE: Endless spool mode - skipping unload of tool {current_tool} (already empty)"
+                tr('ACE: Endless spool mode - skipping unload of tool {0} (already empty)', current_tool)
             )
             self.disable_feed_assist_for_tool(
                 current_tool,
@@ -3530,12 +3407,12 @@ class AceManager:
         # ===== LOAD NEW TOOL =====
         if target_tool != -1:
             if not self.check_and_wait_for_spool_ready(target_tool):
-                raise Exception(f"Tool {target_tool} is not ready. Please check the spool and try again.")
+                raise Exception(tr('Tool {0} is not ready. Please check the spool and try again.', target_tool))
 
             target_ace, target_slot = get_ace_instance_and_slot_for_tool(target_tool)
 
             if target_ace is None:
-                raise Exception(f"Tool {target_tool} not managed by any ACE instance")
+                raise Exception(tr('Tool {0} not managed by any ACE instance', target_tool))
 
             # Safety: verify extruder is at operating temperature before
             # attempting to load.  The PRE macro should have heated via M109,
@@ -3554,18 +3431,16 @@ class AceManager:
                 min_temp = extruder.get_heater().min_extrude_temp
                 if cur_temp < min_temp:
                     self.gcode.respond_info(
-                        f"ACE: Extruder too cold ({cur_temp:.0f}°C < {min_temp:.0f}°C) "
-                        f"— waiting for temperature before load"
+                        tr('ACE: Extruder too cold ({0}°C < {1}°C) — waiting for temperature before load', f'{cur_temp:.0f}', f'{min_temp:.0f}')
                     )
                     if target_temp > 0:
                         self.gcode.run_script_from_command(f"M109 S{target_temp}")
                     else:
                         raise Exception(
-                            f"Extruder too cold ({cur_temp:.0f}°C) and no target "
-                            f"temperature set — cannot load filament"
+                            tr('Extruder too cold ({0}°C) and no target temperature set — cannot load filament', f'{cur_temp:.0f}')
                         )
 
-            self.gcode.respond_info(f"ACE[{target_ace.instance_num}]: Loading tool {target_tool}...")
+            self.gcode.respond_info(tr('ACE[{0}]: Loading tool {1}...', target_ace.instance_num, target_tool))
 
             self.route_to_tool(
                 target_tool,
@@ -3583,8 +3458,8 @@ class AceManager:
             self.gcode.run_script_from_command(
                 f"SET_GCODE_VARIABLE MACRO=_ACE_STATE VARIABLE=active VALUE={target_tool}"
             )
-            self.gcode.respond_info(f"// Current tool index: {target_tool}")
-            self.gcode.respond_info(f"ACE: State updated - current tool marked as T{target_tool}")
+            self.gcode.respond_info(tr('// Current tool index: {0}', target_tool))
+            self.gcode.respond_info(tr('ACE: State updated - current tool marked as T{0}', target_tool))
 
             gcode_move.reset_last_position()
 
@@ -3603,7 +3478,7 @@ class AceManager:
             # Re-enable detection (in case it was disabled)
             if not self.runout_monitor.runout_detection_active:
                 self.set_runout_detection_active(True)
-                self.gcode.respond_info("ACE: Runout detection re-enabled after toolchange")
+                self.gcode.respond_info(tr('ACE: Runout detection re-enabled after toolchange'))
 
             toolchange_purge_length = self.toolchange_purge_length
             toolchange_purge_speed = self.toolchange_purge_speed
@@ -3615,9 +3490,7 @@ class AceManager:
 
             final_purge_length = purge_length * self.purge_multiplier
 
-            self.gcode.respond_info("ACE: Applying purge multiplier "
-                                    f"{self.purge_multiplier:.2f} to purge length {purge_length}mm, "
-                                    f"final purge length: {final_purge_length}mm")
+            self.gcode.respond_info(tr('ACE: Applying purge multiplier {0} to purge length {1}mm, final purge length: {2}mm', f'{self.purge_multiplier:.2f}', purge_length, final_purge_length))
 
             self.gcode.run_script_from_command(
                 f"_ACE_POST_TOOLCHANGE FROM={current_tool} TO={target_tool} "
@@ -3636,9 +3509,9 @@ class AceManager:
             self.record_stat("tool_changes", 1)
             self.record_stat("purge_mm", final_purge_length)
             gcode_move.reset_last_position()
-            status = f"Tool {current_tool} → {target_tool} (ACE[{target_ace.instance_num}])"
+            status = tr("Tool {0} → {1} (ACE[{2}])", current_tool, target_tool, target_ace.instance_num)
         else:
-            status = f"Unloaded tool {current_tool}"
+            status = tr("Unloaded tool {0}", current_tool)
 
         gcode_move.reset_last_position()
 
@@ -3649,7 +3522,7 @@ class AceManager:
             self.gcode.run_script_from_command(
                 "SET_GCODE_VARIABLE MACRO=_ACE_STATE VARIABLE=active VALUE=-1"
             )
-            self.gcode.respond_info("ACE: State updated - no tool currently loaded")
+            self.gcode.respond_info(tr('ACE: State updated - no tool currently loaded'))
 
         return status
 
@@ -3681,7 +3554,7 @@ class AceManager:
 
                 return tool_macro
 
-            desc = f"Select tool {global_tool} " f"(ACE instance {instance_num})"
+            desc = tr("Select tool {0} (ACE instance {1})", global_tool, instance_num)
             self.gcode.register_command(macro_name, make_tool_macro(global_tool), desc=desc)
 
     # ========== Status and Reporting ==========
@@ -3924,11 +3797,7 @@ class AceManager:
 
         if candidates:
             self.gcode.respond_info(
-                f"ACE: Only found {len(candidates)}/{self.ace_count} expected "
-                "ACE ports after waiting for enumeration; topology mapping "
-                "may be incomplete until next restart. If instances bind to "
-                "the wrong physical unit, retry once all units are powered "
-                "and connected."
+                tr('ACE: Only found {0}/{1} expected ACE ports after waiting for enumeration; topology mapping may be incomplete until next restart. If instances bind to the wrong physical unit, retry once all units are powered and connected.', f'{len(candidates)}', self.ace_count)
             )
         return candidates
 
@@ -3979,9 +3848,7 @@ class AceManager:
             shared_locations = ", ".join(item[1] for item in shared_candidates)
             dedicated_locations = ", ".join(item[1] for item in non_shared_candidates)
             info = (
-                "ACE: Normalized mixed topology ordering to ACE1-first/ACE2-last "
-                f"(dedicated={dedicated_locations}; shared={shared_locations}). "
-                "If mapping is stale, run ACE_RESET_SHARED_BUS_BINDINGS then ACE_RECONNECT."
+                tr('ACE: Normalized mixed topology ordering to ACE1-first/ACE2-last (dedicated={0}; shared={1}). If mapping is stale, run ACE_RESET_SHARED_BUS_BINDINGS then ACE_RECONNECT.', dedicated_locations, shared_locations)
             )
             self.gcode.respond_info(info)
             logging.info(info)
@@ -4025,10 +3892,7 @@ class AceManager:
         if len(resolution) < self.ace_count:
             if resolution:
                 self.gcode.respond_info(
-                    "ACE: Deferring topology mapping - only "
-                    f"{len(resolution)}/{self.ace_count} logical instances could "
-                    "be placed from the current scan. Will fall back to "
-                    "location-learning port detection until all units are up."
+                    tr('ACE: Deferring topology mapping - only {0}/{1} logical instances could be placed from the current scan. Will fall back to location-learning port detection until all units are up.', f'{len(resolution)}', self.ace_count)
                 )
             return {}
 
@@ -4148,7 +4012,7 @@ class AceManager:
             return
         lead_instance = sorted(shared_instances, key=lambda item: item.instance_num)[0]
         self.gcode.respond_info(
-            f"ACE[{lead_instance.instance_num}]: ACE2 bus discovery incomplete, retrying in {delay:.1f}s ({reason})"
+            tr('ACE[{0}]: ACE2 bus discovery incomplete, retrying in {1}s ({2})', lead_instance.instance_num, f'{delay:.1f}', reason)
         )
 
         def _retry_callback(eventtime):
@@ -4409,15 +4273,13 @@ class AceManager:
 
         if not present_devices:
             self.gcode.respond_info(
-                f"ACE[{instance.instance_num}]: ACE2 discovery returned no devices on shared bus"
+                tr('ACE[{0}]: ACE2 discovery returned no devices on shared bus', instance.instance_num)
             )
             return 0
 
         if len(present_devices) < expected_count:
             self.gcode.respond_info(
-                f"ACE[{instance.instance_num}]: ACE2 discovery found "
-                f"{len(present_devices)}/{expected_count} expected units "
-                f"({misses} unanswered) - will retry until all are found"
+                tr('ACE[{0}]: ACE2 discovery found {1}/{2} expected units ({3} unanswered) - will retry until all are found', instance.instance_num, f'{len(present_devices)}', expected_count, misses)
             )
         elif len(present_devices) > expected_count:
             # More physical units than the config declares. Left alone, the
@@ -4431,12 +4293,7 @@ class AceManager:
                 str(device.identity.uid_tuple) for device in present_devices
             )
             self.gcode.respond_info(
-                f"ACE[{instance.instance_num}]: WARNING: "
-                f"{len(present_devices)} ACE2 units answered discovery but "
-                f"'ace_count' expects only {expected_count} (UIDs: {uid_list}). "
-                f"The surplus unit(s) get a spare device id so they stop "
-                f"colliding on the bus, but they stay unused - update "
-                f"'ace_count' in the [ace] config if all units should be active."
+                tr("ACE[{0}]: WARNING: {1} ACE2 units answered discovery but 'ace_count' expects only {2} (UIDs: {3}). The surplus unit(s) get a spare device id so they stop colliding on the bus, but they stay unused - update 'ace_count' in the [ace] config if all units should be active.", instance.instance_num, f'{len(present_devices)}', expected_count, uid_list)
             )
 
         # Fill only still-unbound logical instances, using only units that
@@ -4476,7 +4333,7 @@ class AceManager:
             )
             if not response or response.get("code") != 0:
                 self.gcode.respond_info(
-                    f"ACE[{instance.instance_num}]: ACE2 device-id assignment failed for UID={device.identity.uid_tuple}: {response}"
+                    tr('ACE[{0}]: ACE2 device-id assignment failed for UID={1}: {2}', instance.instance_num, device.identity.uid_tuple, response)
                 )
 
         self._persist_shared_bus_bindings(bus_session, shared_instances)
@@ -4888,8 +4745,7 @@ class AceManager:
 
             if demoted:
                 self.gcode.respond_info(
-                    f"ACE: over-subscribed ACE2 bus ({len(bound)} instances / {k} unit(s)) — "
-                    f"handed instance(s) {demoted} back to ace1_json (dedicated)"
+                    tr('ACE: over-subscribed ACE2 bus ({0} instances / {1} unit(s)) — handed instance(s) {2} back to ace1_json (dedicated)', f'{len(bound)}', k, demoted)
                 )
                 # Re-init the bus so it rebinds the remaining instances to the
                 # freed units and stops the incomplete-discovery retry loop.
@@ -4934,7 +4790,7 @@ class AceManager:
         # Find the ACE instance managing this tool
         instance_num = get_instance_from_tool(target_tool)
         if instance_num < 0 or instance_num >= len(self.instances):
-            self.gcode.respond_info(f"ACE: Tool {target_tool} not managed by any ACE instance")
+            self.gcode.respond_info(tr('ACE: Tool {0} not managed by any ACE instance', target_tool))
             return False
 
         instance = self.instances[instance_num]
@@ -4950,11 +4806,7 @@ class AceManager:
             return True
         else:
             self.gcode.respond_info(
-                f"****************************************\n"
-                f"* ACE[{instance_num}]: Spool for tool {target_tool} (slot {local_slot}) is not ready *\n"
-                f"* (inventory: {inventory_status}, ACE: {ace_status}) *\n"
-                f"* Please reload spool on ACE {instance_num}, index {local_slot} *\n"
-                f"****************************************"
+                tr('****************************************\n* ACE[{0}]: Spool for tool {1} (slot {2}) is not ready *\n* (inventory: {3}, ACE: {4}) *\n* Please reload spool on ACE {5}, index {6} *\n****************************************', instance_num, target_tool, local_slot, inventory_status, ace_status, instance_num, local_slot)
             )
 
             # Show Mainsail dialog prompt
@@ -4967,8 +4819,7 @@ class AceManager:
             elapsed = self.reactor.monotonic() - start_time
             if elapsed > timeout_s:
                 self.gcode.respond_info(
-                    f"ACE[{instance_num}]: Timeout waiting for stable ready state on ACE {instance_num}, "
-                    f"slot {local_slot} (waited {elapsed:.1f}s). Aborting spool check."
+                    tr('ACE[{0}]: Timeout waiting for stable ready state on ACE {1}, slot {2} (waited {3}s). Aborting spool check.', instance_num, instance_num, local_slot, f'{elapsed:.1f}')
                 )
                 # Close the prompt on timeout
                 self.gcode.run_script_from_command('RESPOND TYPE=command MSG="action:prompt_end"')
@@ -4984,15 +4835,14 @@ class AceManager:
                     # First time becoming ready - start the stability timer
                     ready_start_time = self.reactor.monotonic()
                     self.gcode.respond_info(
-                        f"ACE[{instance_num}]: First time ready detected, waiting {stable_ready_s}s for stability..."
+                        tr('ACE[{0}]: First time ready detected, waiting {1}s for stability...', instance_num, stable_ready_s)
                     )
                 else:
                     # Check if stable for required duration
                     time_ready = self.reactor.monotonic() - ready_start_time
                     if time_ready >= stable_ready_s:
                         self.gcode.respond_info(
-                            f"ACE[{instance_num}]: Spool for tool {target_tool} (slot {local_slot}) "
-                            f"stable and ready (waited {time_ready:.1f}s)"
+                            tr('ACE[{0}]: Spool for tool {1} (slot {2}) stable and ready (waited {3}s)', instance_num, target_tool, local_slot, f'{time_ready:.1f}')
                         )
                         # Close the prompt on success
                         self.gcode.run_script_from_command('RESPOND TYPE=command MSG="action:prompt_end"')
@@ -5001,8 +4851,7 @@ class AceManager:
                 # Status changed back to not ready - reset timer
                 if ready_start_time is not None:
                     self.gcode.respond_info(
-                        f"ACE[{instance_num}]: Status changed back to not ready "
-                        f"(inventory: {inventory_status}, ACE: {ace_status}), resetting stability timer"
+                        tr('ACE[{0}]: Status changed back to not ready (inventory: {1}, ACE: {2}), resetting stability timer', instance_num, inventory_status, ace_status)
                     )
                 ready_start_time = None
 
@@ -5021,14 +4870,11 @@ class AceManager:
             ace_status: Current ACE hardware status
         """
         self.gcode.run_script_from_command(
-            'RESPOND TYPE=command MSG="action:prompt_begin Spool Not Ready"'
+            'RESPOND TYPE=command MSG="action:prompt_begin ' + tr('Spool Not Ready') + '"'
         )
 
         prompt_text = (
-            f"Spool not ready! ACE {instance_num}, Slot {local_slot} (Tool T{tool_index}) - "
-            f"Status: inventory={inventory_status}, ACE={ace_status} - "
-            f"Please reload the spool on ACE {instance_num}, slot {local_slot}. "
-            f"The system will automatically continue when the spool is detected and stable."
+            tr('Spool not ready! ACE {0}, Slot {1} (Tool T{2}) - Status: inventory={3}, ACE={4} - Please reload the spool on ACE {5}, slot {6}. The system will automatically continue when the spool is detected and stable.', instance_num, local_slot, tool_index, inventory_status, ace_status, instance_num, local_slot)
         )
 
         self.gcode.run_script_from_command(
@@ -5037,7 +4883,7 @@ class AceManager:
 
         # Add a cancel button for emergency abort
         self.gcode.run_script_from_command(
-            'RESPOND TYPE=command MSG="action:prompt_footer_button Cancel Print|CANCEL_PRINT|error"'
+            'RESPOND TYPE=command MSG="action:prompt_footer_button ' + tr('Cancel Print') + '|CANCEL_PRINT|error"'
         )
 
         self.gcode.run_script_from_command(
@@ -5111,7 +4957,7 @@ class AceManager:
         """
         instance_num = get_instance_from_tool(tool_index)
         if instance_num < 0:
-            self.gcode.respond_info(f"ACE: Tool {tool_index} not managed by any ACE instance")
+            self.gcode.respond_info(tr('ACE: Tool {0} not managed by any ACE instance', tool_index))
             return False
 
         instance = self.instances[instance_num]
@@ -5123,13 +4969,13 @@ class AceManager:
 
         if inventory_status == "empty" and hw_status == "empty":
             self.gcode.respond_info(
-                f"ACE[{instance_num}]: Slot {local_slot} already empty, skipping full unload"
+                tr('ACE[{0}]: Slot {1} already empty, skipping full unload', instance_num, local_slot)
             )
             return True
 
         if instance._feed_assist_index == local_slot:
             self.gcode.respond_info(
-                f"ACE[{instance_num}]: Disabling feed assist on slot {local_slot}"
+                tr('ACE[{0}]: Disabling feed assist on slot {1}', instance_num, local_slot)
             )
             instance._disable_feed_assist(local_slot)
 
@@ -5143,7 +4989,7 @@ class AceManager:
             # 2. Extruder retract to clear the toolhead
             # 3. ACE retract (stops early when slot sensor clears)
             self.gcode.respond_info(
-                f"ACE[{instance_num}]: Full unload of ACTIVE tool T{tool_index}"
+                tr('ACE[{0}]: Full unload of ACTIVE tool T{1}', instance_num, tool_index)
             )
 
             try:
@@ -5171,19 +5017,18 @@ class AceManager:
                     self.state.set("ace_current_index", -1)
                     self.state.set("ace_filament_pos", FILAMENT_STATE_BOWDEN)
                     self.gcode.respond_info(
-                        f"ACE[{instance_num}]: ✓ Active tool T{tool_index} fully unloaded"
+                        tr('ACE[{0}]: ✓ Active tool T{1} fully unloaded', instance_num, tool_index)
                     )
                     return True
                 else:
                     self.gcode.respond_info(
-                        f"ACE[{instance_num}]: ⚠ Active tool T{tool_index} — "
-                        f"full retract completed but slot sensor never reported empty"
+                        tr('ACE[{0}]: ⚠ Active tool T{1} — full retract completed but slot sensor never reported empty', instance_num, tool_index)
                     )
                     return False
 
             except Exception as e:
                 self.gcode.respond_info(
-                    f"ACE[{instance_num}]: Full unload of active tool failed: {e}"
+                    tr('ACE[{0}]: Full unload of active tool failed: {1}', instance_num, e)
                 )
                 return False
             finally:
@@ -5198,9 +5043,7 @@ class AceManager:
             retract_speed = instance.retract_speed
 
             self.gcode.respond_info(
-                f"ACE[{instance_num}]: Full unload slot {local_slot} (non-active tool):\n"
-                f"  Retracting: {total_length}mm at {retract_speed}mm/s\n"
-                f"  Expected time: {(total_length / retract_speed):.1f}s"
+                tr('ACE[{0}]: Full unload slot {1} (non-active tool):\n  Retracting: {2}mm at {3}mm/s\n  Expected time: {4}s', instance_num, local_slot, total_length, retract_speed, f'{total_length / retract_speed:.1f}')
             )
 
             try:
@@ -5209,18 +5052,17 @@ class AceManager:
 
                 if instance._last_retract_early_stopped:
                     self.gcode.respond_info(
-                        f"ACE[{instance_num}]: ✓ Full unload slot {local_slot} successful"
+                        tr('ACE[{0}]: ✓ Full unload slot {1} successful', instance_num, local_slot)
                     )
                     return True
                 else:
                     self.gcode.respond_info(
-                        f"ACE[{instance_num}]: ⚠ Full unload slot {local_slot} — "
-                        f"full retract completed but slot sensor never reported empty"
+                        tr('ACE[{0}]: ⚠ Full unload slot {1} — full retract completed but slot sensor never reported empty', instance_num, local_slot)
                     )
                     return False
 
             except Exception as e:
                 self.gcode.respond_info(
-                    f"ACE[{instance_num}]: Full unload failed: {e}"
+                    tr('ACE[{0}]: Full unload failed: {1}', instance_num, e)
                 )
                 return False

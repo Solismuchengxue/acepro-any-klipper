@@ -6,6 +6,7 @@ here.  The concrete adapters are in ``protocol_ace1`` and ``protocol_ace2``.
 
 from __future__ import annotations
 
+from .i18n import tr
 import re
 from dataclasses import dataclass
 from typing import Any, Dict, Iterable, List, Mapping, Tuple
@@ -81,7 +82,7 @@ def normalize_protocol_name(protocol_name: str | None) -> str:
         "proto": "ace2_proto",
     }
     if normalized not in aliases:
-        raise ValueError(f"Unsupported ACE protocol '{protocol_name}'")
+        raise ValueError(tr("Unsupported ACE protocol '{0}'", protocol_name))
     return aliases[normalized]
 
 
@@ -273,7 +274,7 @@ def create_protocol_adapter(protocol_name: str | None) -> "AceProtocolAdapter":
         return AceJsonProtocolAdapter()
     if active_protocol == "ace2_proto":
         return AceProtoProtocolAdapter()
-    raise ValueError(f"Unsupported ACE protocol '{protocol_name}'")
+    raise ValueError(tr("Unsupported ACE protocol '{0}'", protocol_name))
 
 
 def get_default_baud_for_protocol(protocol_name: str | None) -> int:

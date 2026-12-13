@@ -10,6 +10,7 @@ Integration:
 - Called from: AceManager._handle_runout_detected()
 """
 
+from .i18n import tr
 import logging
 from .config import (
     ACE_INSTANCES,
@@ -260,7 +261,7 @@ class EndlessSpool:
         2. Search for next matching spool
         3. Retry with new candidate
         """
-        self.gcode.respond_info(f"ACE: Endless spool swap: T{from_tool} → T{to_tool}")
+        self.gcode.respond_info(tr('ACE: Endless spool swap: T{0} → T{1}', from_tool, to_tool))
 
         tried_tools = {from_tool}
         current_target_tool = to_tool
@@ -270,8 +271,7 @@ class EndlessSpool:
             for swap_attempt in range(max_swap_attempts):
                 try:
                     self.gcode.respond_info(
-                        f"ACE: Tool change attempt {swap_attempt + 1}/{max_swap_attempts}: "
-                        f"T{from_tool} → T{current_target_tool}"
+                        tr('ACE: Tool change attempt {0}/{1}: T{2} → T{3}', f'{swap_attempt + 1}', max_swap_attempts, from_tool, current_target_tool)
                     )
 
                     from_inst_num = get_instance_from_tool(from_tool)
@@ -281,7 +281,7 @@ class EndlessSpool:
                         if ace_inst:
                             ace_inst.inventory[from_slot]["status"] = "empty"
                             self.manager._sync_inventory_to_persistent(from_inst_num, flush=False)
-                            self.gcode.respond_info(f"ACE: Marked T{from_tool} as empty")
+                            self.gcode.respond_info(tr('ACE: Marked T{0} as empty', from_tool))
 
                     status = self.manager.perform_tool_change(from_tool, current_target_tool, is_endless_spool=True)
                     self.gcode.respond_info(f"ACE: {status}")
@@ -290,14 +290,14 @@ class EndlessSpool:
                     if tool_map is not None:
                         tool_map.redirect(from_tool, current_target_tool)
 
-                    self.gcode.respond_info("ACE: Resuming print")
+                    self.gcode.respond_info(tr('ACE: Resuming print'))
                     self.manager.gcode.run_script_from_command("RESUME PURGE=0")
 
                     return
 
                 except Exception as load_error:
                     self.gcode.respond_info(
-                        f"ACE: Tool change attempt {swap_attempt + 1} failed: {load_error}"
+                        tr('ACE: Tool change attempt {0} failed: {1}', f'{swap_attempt + 1}', load_error)
                     )
 
                     # If this was the last attempt, don't try recovery
@@ -307,7 +307,7 @@ class EndlessSpool:
                     tried_tools.add(current_target_tool)
 
                     self.gcode.respond_info(
-                        f"ACE: Attempting recovery - smart unload T{current_target_tool}..."
+                        tr('ACE: Attempting recovery - smart unload T{0}...', current_target_tool)
                     )
 
                     try:
@@ -323,14 +323,14 @@ class EndlessSpool:
 
                             ace_inst.inventory[to_slot]["status"] = "empty"
                             self.manager._sync_inventory_to_persistent(to_inst_num, flush=False)
-                            self.gcode.respond_info(f"ACE: Marked T{current_target_tool} as empty (failed swap)")
+                            self.gcode.respond_info(tr('ACE: Marked T{0} as empty (failed swap)', current_target_tool))
 
                     except Exception as unload_error:
                         self.gcode.respond_info(
-                            f"ACE: Warning - recovery unload failed: {unload_error}"
+                            tr('ACE: Warning - recovery unload failed: {0}', unload_error)
                         )
 
-                    self.gcode.respond_info("ACE: Searching for next matching spool...")
+                    self.gcode.respond_info(tr('ACE: Searching for next matching spool...'))
 
                     # Temporarily mark tried tools as unavailable during search
                     saved_statuses = {}
@@ -357,16 +357,16 @@ class EndlessSpool:
 
                     if next_tool == -1 or next_tool in tried_tools:
                         raise Exception(
-                            f"No more matching spools available (already tried: {sorted(tried_tools)})"
+                            tr('No more matching spools available (already tried: {0})', f'{sorted(tried_tools)}')
                         )
 
-                    self.gcode.respond_info(f"ACE: Found next candidate: T{next_tool}")
+                    self.gcode.respond_info(tr('ACE: Found next candidate: T{0}', next_tool))
                     current_target_tool = next_tool
 
         except Exception as e:
-            self.gcode.respond_info("ACE: *** ENDLESS SPOOL SWAP FAILED ***")
+            self.gcode.respond_info(tr('ACE: *** ENDLESS SPOOL SWAP FAILED ***'))
             self.gcode.respond_info(f"ACE: {e}")
-            self.gcode.respond_info("ACE: Print is PAUSED - fix the issue and RESUME manually")
+            self.gcode.respond_info(tr('ACE: Print is PAUSED - fix the issue and RESUME manually'))
 
             # Show user prompt for failed swap
             from_inst_num = get_instance_from_tool(from_tool)
@@ -403,7 +403,7 @@ class EndlessSpool:
             error_msg: Error message explaining failure
         """
         self.gcode.run_script_from_command(
-            'RESPOND TYPE=command MSG="action:prompt_begin Endless Spool Swap Failed"'
+            'RESPOND TYPE=command MSG="action:prompt_begin ' + tr('Endless Spool Swap Failed') + '"'
         )
 
         color_str = f"RGB({color[0]},{color[1]},{color[2]})"
@@ -411,9 +411,7 @@ class EndlessSpool:
         short_error = error_msg.split('\n')[0][:100]
 
         prompt_text = (
-            f"Endless spool swap failed for T{tool_index} (ACE {instance_num}, Slot {local_slot}) - "
-            f"Material: {material}, Color: {color_str}. Error: {short_error}. "
-            f"Please refill spool or load matching material, then RESUME."
+            tr('Endless spool swap failed for T{0} (ACE {1}, Slot {2}) - Material: {3}, Color: {4}. Error: {5}. Please refill spool or load matching material, then RESUME.', tool_index, instance_num, local_slot, material, color_str, short_error)
         )
 
         self.gcode.run_script_from_command(
@@ -421,10 +419,10 @@ class EndlessSpool:
         )
 
         self.gcode.run_script_from_command(
-            'RESPOND TYPE=command MSG="action:prompt_footer_button Resume|RESUME|primary"'
+            'RESPOND TYPE=command MSG="action:prompt_footer_button ' + tr('Resume') + '|RESUME|primary"'
         )
         self.gcode.run_script_from_command(
-            'RESPOND TYPE=command MSG="action:prompt_footer_button Cancel Print|CANCEL_PRINT|error"'
+            'RESPOND TYPE=command MSG="action:prompt_footer_button ' + tr('Cancel Print') + '|CANCEL_PRINT|error"'
         )
 
         self.gcode.run_script_from_command(

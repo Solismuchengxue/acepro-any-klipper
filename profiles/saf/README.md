@@ -1,3 +1,5 @@
+[简体中文](README.zh-CN.md) · [English home](../../docs/README.en.md)
+
 # Simple AF profile
 
 > **⚠️ Use at your own risk.** This project is provided "as is", without warranty of any kind. The author and contributors are **not responsible for any damage** to your printer, ACE Pro units, electronics, prints or anything else, or for any injury or loss, caused by using or misusing these files. See the [Disclaimer](../../README.md#disclaimer-use-at-your-own-risk).

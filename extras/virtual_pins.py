@@ -7,6 +7,9 @@
 class VirtualPins:
     def __init__(self, config):
         self._printer = config.get_printer()
+        # This standalone chip loads before [ace] and can also run without it.
+        self._zh = (config.has_section("ace")
+                    and config.getsection("ace").get("language", "en") == "zh-CN")
         ppins = self._printer.lookup_object('pins')
         ppins.register_chip('virtual_pin', self)
         self._pins = {}
@@ -33,8 +36,8 @@ class VirtualPins:
         elif pin_type == 'endstop':
             pin = EndstopVirtualPin(self, pin_params)
         else:
-            raise ppins.error("unable to create virtual pin of type %s" % (
-                pin_type,))
+            message = "无法创建类型为 %s 的虚拟引脚" if self._zh else "unable to create virtual pin of type %s"
+            raise ppins.error(message % (pin_type,))
         self._pins[name] = pin
         return pin
 
@@ -127,7 +130,7 @@ class VirtualPin:
         gcode = printer.lookup_object('gcode')
         gcode.register_mux_command("SET_VIRTUAL_PIN", "PIN", self._name,
                                    self.cmd_SET_VIRTUAL_PIN,
-                                   desc=self.cmd_SET_VIRTUAL_PIN_help)
+                                   desc="设置输出引脚的值" if mcu._zh else self.cmd_SET_VIRTUAL_PIN_help)
 
     cmd_SET_VIRTUAL_PIN_help = "Set the value of an output pin"
     def cmd_SET_VIRTUAL_PIN(self, gcmd):

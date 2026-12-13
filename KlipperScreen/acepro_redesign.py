@@ -109,7 +109,7 @@ class Panel(base.Panel):
             short = min(sw_, sh_)
         # Design size: 600 px on the short side of the content area.
         self.ax_scale = max(0.55, min(1.6, short / 600.0))
-        self.ax_compact = min(sw_, sh_) <= 360 or short <= 300
+        self.ax_compact = sw_ <= 480 or min(sw_, sh_) <= 360 or short <= 300
         self._ax_css()
 
         root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL if self._ax_portrait
@@ -128,11 +128,11 @@ class Panel(base.Panel):
         nav.set_homogeneous(True)
         nav.get_style_context().add_class("ax-nav")
         self.ax_nav_btns = {}
-        names = (("home", "Home"), ("tools", "Tools"), ("dryer", "Dryer"),
-                 ("status", "Status"), ("check", "Print"), ("settings", "Settings"))
+        names = (("home", self._tr('Home')), ("tools", self._tr('Tools')), ("dryer", self._tr('Dryer')),
+                 ("status", self._tr('Status')), ("check", self._tr('Print')), ("settings", self._tr('Settings')))
         if self.ax_compact:
-            names = (("home", "Home"), ("tools", "Tools"), ("dryer", "Dry"),
-                     ("status", "Stat"), ("check", "Print"), ("settings", "Set"))
+            names = (("home", self._tr('Home')), ("tools", self._tr('Tools')), ("dryer", self._tr('Dry')),
+                     ("status", self._tr('Stat')), ("check", self._tr('Print')), ("settings", self._tr('Set')))
         for key, text in names:
             b = Gtk.Button(label=text)
             b.get_style_context().add_class("ax-navbtn")
@@ -177,6 +177,8 @@ class Panel(base.Panel):
         super().add_custom_css()
 
     def _screen_size(self):
+        if getattr(self._screen, "width", 0) and getattr(self._screen, "height", 0):
+            return self._screen.width, self._screen.height
         try:
             scr = Gdk.Screen.get_default()
             return scr.get_width(), scr.get_height()
@@ -221,7 +223,7 @@ class Panel(base.Panel):
         .ax-dot {{ border-radius: 100px; min-width: {px(40)}px; min-height: {px(40)}px;
                   border: 3px solid #2d3033; }}
         .ax-sw {{ border-radius: 100px; min-width: {px(46)}px; min-height: {px(46)}px; padding: 0; border: 2px solid #2d3033; }}
-        .ax-pill {{ background: {CARD}; border-radius: 100px; padding: 2px {px(10)}px;
+        .ax-pill {{ background: {CARD}; border-radius: 100px; padding: 2px {px(6 if self.ax_compact else 10)}px;
                    font-size: {fs(13)}px; color: {MUTED}; }}
         .ax-row {{ background: transparent; border-bottom: 1px solid #26282b; padding: {px(6)}px 0; }}
         scale trough {{ min-height: {px(10)}px; border-radius: 6px; background: #26282b; }}
@@ -344,16 +346,16 @@ class Panel(base.Panel):
         top = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         self.conn_status_label = Gtk.Label()
         self.conn_status_label.get_style_context().add_class("ax-pill")
-        self.ax_pill_dryer = self._lbl("Dryer off", "ax-pill")
-        self.ax_pill_endless = self._lbl("Endless off", "ax-pill")
+        self.ax_pill_dryer = self._lbl(self._tr('Dryer off'), "ax-pill")
+        self.ax_pill_endless = self._lbl(self._tr('Endless off'), "ax-pill")
         for w in (self.conn_status_label, self.ax_pill_dryer, self.ax_pill_endless):
             top.pack_start(w, False, False, 0)
         self.ax_unit_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
         top.pack_end(self.ax_unit_box, False, False, 0)
         srow = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-        self.status_label = self._lbl("ACE: ...", "ax-m")
+        self.status_label = self._lbl("ACE: ...", "ax-m", wrap=True)
         srow.pack_start(self.status_label, True, True, 0)
-        rb = self._btn("Refresh", lambda: self.refresh_status(None))
+        rb = self._btn(self._tr('Refresh'), lambda: self.refresh_status(None))
         rb.get_style_context().add_class("ax-small")
         srow.pack_end(rb, False, False, 0)
 
@@ -368,14 +370,14 @@ class Panel(base.Panel):
         self.ax_path.set_hexpand(True)
         self.ax_path.set_vexpand(True)
         self.ax_path.connect("draw", self._draw_path)
-        acts = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        acts = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=3 if self.ax_compact else 8)
         acts.set_homogeneous(True)
-        self.ax_btn_load = self._btn("Load", self._home_load, "ax-green")
-        self.ax_btn_unload = self._btn("Unload", self._home_unload, "ax-red")
+        self.ax_btn_load = self._btn(self._tr('Load'), self._home_load, "ax-green")
+        self.ax_btn_unload = self._btn(self._tr('Unload'), self._home_unload, "ax-red")
         acts.pack_start(self.ax_btn_load, True, True, 0)
         acts.pack_start(self.ax_btn_unload, True, True, 0)
-        acts.pack_start(self._btn("Dryer", lambda: self._show("dryer"), "ax-blue"), True, True, 0)
-        acts.pack_start(self._btn("More", lambda: self._show("tools"), "ax-blue"), True, True, 0)
+        acts.pack_start(self._btn(self._tr('Dryer'), lambda: self._show("dryer"), "ax-blue"), True, True, 0)
+        acts.pack_start(self._btn(self._tr('More'), lambda: self._show("tools"), "ax-blue"), True, True, 0)
         if self._ax_portrait:
             page.pack_start(top, False, False, 0)
             page.pack_start(srow, False, False, 0)
@@ -386,7 +388,8 @@ class Panel(base.Panel):
             page.pack_start(acts, False, False, 0)
         else:
             # landscape: slots on the left, everything else stacked on the right
-            self.ax_slot_holder.set_size_request(int(210 * max(self.ax_scale, 0.75)), -1)
+            width = 104 if self.ax_compact else int(210 * max(self.ax_scale, 0.75))
+            self.ax_slot_holder.set_size_request(width, -1)
             right = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
             right.pack_start(top, False, False, 0)
             right.pack_start(srow, False, False, 0)
@@ -439,7 +442,9 @@ class Panel(base.Panel):
             dot.set_valign(Gtk.Align.CENTER)
             tl = Gtk.Label()
             tl.get_style_context().add_class("ax-h2")
-            ml = Gtk.Label(label="Empty\n ")
+            ml = Gtk.Label(label=self._tr('Empty\n '))
+            ml.set_line_wrap(True)
+            ml.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
             ml.get_style_context().add_class("ax-m")
             ml.set_justify(Gtk.Justification.CENTER if self._ax_portrait else Gtk.Justification.LEFT)
             txt = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
@@ -481,7 +486,7 @@ class Panel(base.Panel):
     def _home_unload(self):
         cur = self.get_current_loaded_slot()
         if cur is None or cur < 0:
-            self._screen.show_popup_message("No tool is loaded.", 1)
+            self._screen.show_popup_message(self._tr('No tool is loaded.'), 1)
             return
         iid, local = self._loc_for_tool(cur)
         if iid is None:
@@ -497,7 +502,7 @@ class Panel(base.Panel):
                 if self._slot_is_ready(iid, local) and self._tool_for(iid, local) != cur:
                     self._open_slot(iid, local)
                     return
-        self._screen.show_popup_message("No other ready slot. Load filament into a slot first.", 2)
+        self._screen.show_popup_message(self._tr('No other ready slot. Load filament into a slot first.'), 2)
 
     # ------------------------------------------------------ inherited updates
     def update_slot_loaded_states(self):
@@ -545,31 +550,31 @@ class Panel(base.Panel):
             if st is None:
                 unknown = True
             elif st != "connected":
-                bad = bad or f"ACE {iid}: {st}"
+                bad = bad or f"ACE {iid}: {self._tr(st)}"
         if bad:
             l.set_markup(f'<span foreground="{AMBER}">{bad}</span>')
         elif unknown:
-            l.set_markup(f'<span foreground="{MUTED}">Checking...</span>')
+            l.set_markup(self._tr('<span foreground="{0}">Checking...</span>', MUTED))
         else:
-            l.set_markup(f'<span foreground="{GREEN}">Connected</span>')
+            l.set_markup(self._tr('<span foreground="{0}">Connected</span>', GREEN))
 
     def _ax_update_pills(self):
         try:
             on = [i for i in self.ace_instances
                   if (self.ax_extra.get(i, {}).get("dryer_status") or {}).get("status") == "drying"]
-            self.ax_pill_dryer.set_text("Dryer on" if on else "Dryer off")
-            self.ax_pill_endless.set_text("Endless on" if self.endless_spool_enabled
-                                          else "Endless off")
+            self.ax_pill_dryer.set_text(self._tr('Dryer on') if on else self._tr('Dryer off'))
+            self.ax_pill_endless.set_text(self._tr('Endless on') if self.endless_spool_enabled
+                                          else self._tr('Endless off'))
             tc = self.target_tool_index
             cur = self.get_current_loaded_slot()
             if self.ax_state.get("toolchange_in_progress"):
-                self.status_label.set_text(f"ACE: Toolchange to T{tc}...")
+                self.status_label.set_text(self._tr('ACE: Toolchange to T{0}...', tc))
             elif tc != -1 and tc != cur:
-                self.status_label.set_text(f"ACE: Toolchange to T{tc} unconfirmed")
+                self.status_label.set_text(self._tr('ACE: Toolchange to T{0} unconfirmed', tc))
             elif cur != -1:
-                self.status_label.set_text(f"ACE: Tool T{cur} Loaded")
+                self.status_label.set_text(self._tr('ACE: Tool T{0} Loaded', cur))
             else:
-                self.status_label.set_text("ACE: No Tool Loaded")
+                self.status_label.set_text(self._tr('ACE: No Tool Loaded'))
             ld = cur != -1
             self.ax_btn_unload.set_sensitive(ld)
         except Exception:
@@ -612,11 +617,26 @@ class Panel(base.Panel):
     def on_match_mode_selected(self, mode):
         self._set_match_mode_ui(mode)
         self._send_gcode(f"ACE_SET_ENDLESS_SPOOL_MODE MODE={mode}")
-        names = {"exact": "Exact (material + color)", "material": "Same material only",
-                 "next": "Next ready spool"}
-        self._screen.show_popup_message(f"Match mode: {names[mode]}", 1)
+        names = {"exact": self._tr('Exact (material + color)'), "material": self._tr('Same material only'),
+                 "next": self._tr('Next ready spool')}
+        self._screen.show_popup_message(self._tr('Match mode: {0}', names[mode]), 1)
 
     # --------------------------------------------------------- filament path
+    @staticmethod
+    def _draw_label(cr, x, y, text, size, bold, align):
+        # Cairo's toy text API does not fall back to installed CJK fonts.
+        gi.require_version("PangoCairo", "1.0")
+        from gi.repository import PangoCairo
+        layout = PangoCairo.create_layout(cr)
+        font = Pango.FontDescription("Sans Bold" if bold else "Sans")
+        font.set_absolute_size(size * Pango.SCALE)
+        layout.set_font_description(font)
+        layout.set_text(text, -1)
+        width = layout.get_pixel_size()[0]
+        x -= width / 2 if align == "c" else width if align == "r" else 0
+        cr.move_to(x, y - layout.get_baseline() / Pango.SCALE)
+        PangoCairo.show_layout(cr, layout)
+
     def _draw_path(self, area, cr):
         w, h = area.get_allocated_width(), area.get_allocated_height()
         inst = self.instance_data[self.current_instance]
@@ -644,6 +664,9 @@ class Panel(base.Panel):
 
         def text(x, y, t, size, rgb, bold=False, align="l"):
             cr.set_source_rgb(*rgb)
+            if self._ace_messages:
+                self._draw_label(cr, x, y, t, size * s, bold, align)
+                return
             cr.select_font_face("DejaVu Sans", 0, 1 if bold else 0)
             cr.set_font_size(size * s)
             ext = cr.text_extents(t)
@@ -676,8 +699,8 @@ class Panel(base.Panel):
             cr.set_source_rgb(*lc)
             cr.rectangle(cx - 14, hub_y - 7, 28, 22)
             cr.fill()
-            text(cx + 24, hub_y + 8, "Hub", 15, tcol, True)
-            for y, on, lab in ((ys[1], rdm, "RDM sensor"), (ys[2], th, "Toolhead sensor")):
+            text(cx + 24, hub_y + 8, self._tr('Hub'), 15, tcol, True)
+            for y, on, lab in ((ys[1], rdm, self._tr('RDM sensor')), (ys[2], th, self._tr('Toolhead sensor'))):
                 cr.new_sub_path()
                 cr.arc(cx, y, 11, 0, 6.3)
                 cr.set_source_rgb(*(lc if on else (0.06, 0.07, 0.07)))
@@ -686,8 +709,8 @@ class Panel(base.Panel):
                 cr.set_line_width(4)
                 cr.stroke()
                 text(cx + 24, y + 5, lab, 15, tcol, True)
-                text(cx + 24, y + 22, "filament seen" if on else "clear", 12, mcol)
-            text(cx + 24, ny + 5, "Nozzle", 15, tcol, True)
+                text(cx + 24, y + 22, self._tr('filament seen') if on else self._tr("clear"), 12, mcol)
+            text(cx + 24, ny + 5, self._tr('Nozzle'), 15, tcol, True)
         else:
             n = 4
             ys = [(i + 0.5) * h / n for i in range(n)]
@@ -703,8 +726,8 @@ class Panel(base.Panel):
             cr.set_source_rgb(*lc)
             cr.rectangle(hubx - 8, cy - 18, 16, 36)
             cr.fill()
-            text(hubx, cy - 28, "Hub", 15, tcol, True, "c")
-            for x, on, lab, up in ((rx, rdm, "RDM", False), (tx, th, "Toolhead", True)):
+            text(hubx, cy - 28, self._tr('Hub'), 15, tcol, True, "c")
+            for x, on, lab, up in ((rx, rdm, "RDM", False), (tx, th, self._tr('Toolhead'), True)):
                 cr.new_sub_path()
                 cr.arc(x, cy, 11, 0, 6.3)
                 cr.set_source_rgb(*(lc if on else (0.06, 0.07, 0.07)))
@@ -714,8 +737,8 @@ class Panel(base.Panel):
                 cr.stroke()
                 yy = cy - 34 if up else cy + 34
                 text(x, yy, lab, 14, tcol, True, "c")
-                text(x, yy + 16, "seen" if on else "clear", 12, mcol, False, "c")
-            text(nx, cy + 44, "Nozzle", 14, tcol, True, "c")
+                text(x, yy + 16, self._tr("seen") if on else self._tr("clear"), 12, mcol, False, "c")
+            text(nx, cy + 44, self._tr('Nozzle'), 14, tcol, True, "c")
         return False
 
     # ------------------------------------------------------------ slot sheet
@@ -737,13 +760,13 @@ class Panel(base.Panel):
         page.pack_start(head, False, False, 0)
         self.ax_sl_rows = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
         page.pack_start(self._card(self.ax_sl_rows), False, False, 0)
-        self.ax_sl_main = self._btn("Load", self._slot_main, "ax-green")
-        self.ax_sl_feed = self._btn("Feed assist", self._slot_feed_assist, "ax-blue")
-        r1 = self._hrow(self.ax_sl_main, self._btn("Edit slot", self._slot_edit, "ax-blue"), homogeneous=True)
-        r2 = self._hrow(self.ax_sl_feed, self._btn("Test slot", self._slot_test, "ax-blue"), homogeneous=True)
+        self.ax_sl_main = self._btn(self._tr('Load'), self._slot_main, "ax-green")
+        self.ax_sl_feed = self._btn(self._tr('Feed assist'), self._slot_feed_assist, "ax-blue")
+        r1 = self._hrow(self.ax_sl_main, self._btn(self._tr('Edit slot'), self._slot_edit, "ax-blue"), homogeneous=True)
+        r2 = self._hrow(self.ax_sl_feed, self._btn(self._tr('Test slot'), self._slot_test, "ax-blue"), homogeneous=True)
         page.pack_start(r1, False, False, 0)
         page.pack_start(r2, False, False, 0)
-        page.pack_start(self._btn("Close", lambda: self._show("home")), False, False, 0)
+        page.pack_start(self._btn(self._tr('Close'), lambda: self._show("home")), False, False, 0)
         return page
 
     def _kv(self, k, v):
@@ -762,28 +785,28 @@ class Panel(base.Panel):
         tool = self._tool_for(iid, local)
         cur = self.get_current_loaded_slot()
         self.ax_sl_dot.override_background_color(Gtk.StateFlags.NORMAL, rgba(inv.get("color") or [0, 0, 0]))
-        self.ax_sl_title.set_text(f"T{tool} · {inv.get('material') or 'Empty'}")
-        self.ax_sl_sub.set_text(f"Slot {local + 1} of ACE {iid}")
+        self.ax_sl_title.set_text(f"T{tool} · {inv.get('material') or self._tr('Empty')}")
+        self.ax_sl_sub.set_text(self._tr('Slot {0} of ACE {1}', f'{local + 1}', iid))
         loaded = cur == tool
         self.ax_sl_chip.set_markup(
-            f'<span foreground="{GREEN}">● Loaded in the toolhead</span>' if loaded
-            else ('<span foreground="%s">● Toolchange unconfirmed</span>' % AMBER
-                  if self.target_tool_index == tool else "Ready"))
+            self._tr('<span foreground="{0}">● Loaded in the toolhead</span>', GREEN) if loaded
+            else (self._tr('<span foreground="%s">● Toolchange unconfirmed</span>') % AMBER
+                  if self.target_tool_index == tool else self._tr('Ready')))
         for c in self.ax_sl_rows.get_children():
             self.ax_sl_rows.remove(c)
-        for k, v in (("Material", inv.get("material") or "-"),
-                     ("Nozzle", f"{inv.get('temp', 0)} °C"),
-                     ("Color", hexcol(inv.get("color") or [0, 0, 0])),
-                     ("RFID", "yes" if inv.get("rfid") else "no")):
+        for k, v in ((self._tr('Material'), inv.get("material") or "-"),
+                     (self._tr('Nozzle'), f"{inv.get('temp', 0)} °C"),
+                     (self._tr('Color'), hexcol(inv.get("color") or [0, 0, 0])),
+                     ("RFID", self._tr("yes") if inv.get("rfid") else self._tr("no"))):
             self.ax_sl_rows.pack_start(self._kv(k, v), False, False, 0)
         self.ax_sl_rows.show_all()
-        self.ax_sl_main.set_label("Unload" if loaded else "Load")
+        self.ax_sl_main.set_label(self._tr('Unload') if loaded else self._tr('Load'))
         sc = self.ax_sl_main.get_style_context()
         sc.remove_class("ax-green")
         sc.remove_class("ax-red")
         sc.add_class("ax-red" if loaded else "ax-green")
         fa = self.ax_extra.get(iid, {}).get("feed_assist_slot", -1)
-        self.ax_sl_feed.set_label("Feed assist: On" if fa == local else "Feed assist: Off")
+        self.ax_sl_feed.set_label(self._tr('Feed assist: On') if fa == local else self._tr('Feed assist: Off'))
 
     def _slot_main(self):
         iid, local = self.ax_slot_sel
@@ -806,15 +829,14 @@ class Panel(base.Panel):
         tool = self._tool_for(iid, local)
         try:
             if self._printer.state in ("printing", "paused"):
-                self._screen.show_popup_message("Not while printing.", 2)
+                self._screen.show_popup_message(self._tr('Not while printing.'), 2)
                 return
         except Exception:
             pass
-        self._confirm(f"Test T{tool}?",
-                      "The spool feeds to the toolhead sensor and returns to its park position. "
-                      "Nothing is loaded into the nozzle.", [],
-                      [("Test slot", "ax-green", lambda: (self._send_gcode(f"ACE_CHECK_TOOL TOOL={tool}"),
-                                                          self._screen.show_popup_message(f"Testing T{tool}...", 2),
+        self._confirm(self._tr('Test T{0}?', tool),
+                      self._tr('The spool feeds to the toolhead sensor and returns to its park position. Nothing is loaded into the nozzle.'), [],
+                      [(self._tr('Test slot'), "ax-green", lambda: (self._send_gcode(f"ACE_CHECK_TOOL TOOL={tool}"),
+                                                          self._screen.show_popup_message(self._tr('Testing T{0}...', tool), 2),
                                                           self._show("home")))])
 
     def _slot_edit(self):
@@ -830,21 +852,21 @@ class Panel(base.Panel):
     # ------------------------------------------------------------- edit slot
     def _build_edit(self):
         page = self._page()
-        self.ax_ed_title = self._lbl("Edit slot", "ax-h1")
+        self.ax_ed_title = self._lbl(self._tr('Edit slot'), "ax-h1")
         page.pack_start(self.ax_ed_title, False, False, 0)
-        page.pack_start(self._hrow(self._btn("Save slot", self._edit_save, "ax-green"),
-                                   self._btn("Cancel", lambda: self._show("slot")), homogeneous=True),
+        page.pack_start(self._hrow(self._btn(self._tr('Save slot'), self._edit_save, "ax-green"),
+                                   self._btn(self._tr('Cancel'), lambda: self._show("slot")), homogeneous=True),
                         False, False, 0)
-        page.pack_start(self._lbl("Color", "ax-sec"), False, False, 0)
+        page.pack_start(self._lbl(self._tr('Color'), "ax-sec"), False, False, 0)
         hdr = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
         self.ax_ed_dot = Gtk.Box()
         self.ax_ed_dot.get_style_context().add_class("ax-dot")
         self.ax_ed_hex = self._lbl("#FFFFFF", "ax-h2")
-        self.ax_pick_btn = self._btn("Hide picker", self._toggle_picker, "ax-small ax-green")
+        self.ax_pick_btn = self._btn(self._tr('Hide picker'), self._toggle_picker, "ax-small ax-green")
         hdr.pack_start(self.ax_ed_dot, False, False, 0)
         hdr.pack_start(self.ax_ed_hex, True, True, 0)
         hdr.pack_end(self.ax_pick_btn, False, False, 0)
-        hdr.pack_end(self._btn("Type hex", self._edit_type_hex, "ax-small ax-blue"), False, False, 0)
+        hdr.pack_end(self._btn(self._tr('Type hex'), self._edit_type_hex, "ax-small ax-blue"), False, False, 0)
         page.pack_start(hdr, False, False, 0)
         grid = Gtk.Grid(column_spacing=8, row_spacing=8)
         for n, rgb in enumerate(SWATCHES):
@@ -871,7 +893,7 @@ class Panel(base.Panel):
         self.ax_picker.pack_start(self.ax_sv, False, False, 0)
         self.ax_picker.pack_start(self.ax_hue, False, False, 0)
         page.pack_start(self.ax_picker, False, False, 0)
-        page.pack_start(self._lbl("Material", "ax-sec"), False, False, 0)
+        page.pack_start(self._lbl(self._tr('Material'), "ax-sec"), False, False, 0)
         grid = Gtk.Grid(column_spacing=6, row_spacing=6, column_homogeneous=True)
         self.ax_mat_btns = {}
         mats = self.material_options()
@@ -882,7 +904,7 @@ class Panel(base.Panel):
             self.ax_mat_btns[m] = b
         page.pack_start(grid, False, False, 0)
 
-        page.pack_start(self._lbl("Nozzle temperature", "ax-sec"), False, False, 0)
+        page.pack_start(self._lbl(self._tr('Nozzle temperature'), "ax-sec"), False, False, 0)
         tr = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         self.ax_ed_temp = self._lbl("210 °C", "ax-h1", 0.5)
         tr.pack_start(self._btn("-", lambda: self._edit_temp(-5)), False, False, 0)
@@ -896,7 +918,7 @@ class Panel(base.Panel):
         e = self.ax_edit
         if not e:
             return
-        self.ax_ed_title.set_text(f"Edit T{self._tool_for(e['iid'], e['local'])}")
+        self.ax_ed_title.set_text(self._tr('Edit T{0}', f"{self._tool_for(e['iid'], e['local'])}"))
         for m, b in self.ax_mat_btns.items():
             sc = b.get_style_context()
             (sc.add_class if m == e["material"] else sc.remove_class)("ax-sel")
@@ -931,17 +953,17 @@ class Panel(base.Panel):
         def done(h):
             rgb = parse_hex(h)
             if rgb is None:
-                self._screen.show_popup_message("Not a valid color.", 2)
+                self._screen.show_popup_message(self._tr('Not a valid color.'), 2)
                 return
             self.ax_edit["color"] = rgb
             self._refresh_edit()
             self._show("edit")
-        self._numpad("Color (hex)", hexcol(self.ax_edit["color"]).upper(), done, "edit", hexmode=True)
+        self._numpad(self._tr('Color (hex)'), hexcol(self.ax_edit["color"]).upper(), done, "edit", hexmode=True)
 
     def _toggle_picker(self):
         vis = not self.ax_picker.get_visible()
         self.ax_picker.set_visible(vis)
-        self.ax_pick_btn.set_label("Hide picker" if vis else "Show picker")
+        self.ax_pick_btn.set_label(self._tr('Hide picker') if vis else self._tr('Show picker'))
 
     def _hsv_apply(self):
         import colorsys
@@ -1054,7 +1076,7 @@ class Panel(base.Panel):
         for c in self.ax_cf_btns.get_children():
             self.ax_cf_btns.remove(c)
         back = cancel_to or self._ax_prev
-        self.ax_cf_btns.pack_start(self._btn("Cancel", lambda: self._show(back)), True, True, 0)
+        self.ax_cf_btns.pack_start(self._btn(self._tr('Cancel'), lambda: self._show(back)), True, True, 0)
         for label, cls, cb in buttons:
             def run(cb=cb):
                 cb()
@@ -1068,9 +1090,9 @@ class Panel(base.Panel):
         local = global_tool - self.instance_data[instance_id]["tool_offset"]
         inv = self.instance_data[instance_id]["inventory"][local]
         cur = self.get_current_loaded_slot()
-        rows = [("Material", inv.get("material") or "-"), ("Nozzle", f"{inv.get('temp', 0)} °C")]
+        rows = [(self._tr('Material'), inv.get("material") or "-"), (self._tr('Nozzle'), f"{inv.get('temp', 0)} °C")]
         if cur != -1:
-            rows.append(("Currently loaded", f"T{cur}", AMBER))
+            rows.append((self._tr('Currently loaded'), f"T{cur}", AMBER))
 
         def go():
             self._load_tool(global_tool)
@@ -1079,24 +1101,24 @@ class Panel(base.Panel):
         def force():
             self._force_unload(global_tool)
             self._show("home")
-        self._confirm(f"Load T{global_tool}?", "The nozzle will heat first." if cur == -1
-                      else f"T{cur} is unloaded first.", rows,
-                      [("Load", "ax-green", go), ("Force unload", "ax-amber", force)],
-                      "Force unload ignores the sensors. Use it only if the sensors are wrong.",
+        self._confirm(self._tr('Load T{0}?', global_tool), self._tr('The nozzle will heat first.') if cur == -1
+                      else self._tr('T{0} is unloaded first.', cur), rows,
+                      [(self._tr('Load'), "ax-green", go), (self._tr('Force unload'), "ax-amber", force)],
+                      self._tr('Force unload ignores the sensors. Use it only if the sensors are wrong.'),
                       cancel_to="slot")
 
     def _show_unload_dialog(self, instance_id, global_tool, slot_info):
         def sv(v):
-            return ("-", MUTED) if v is None else (("filament seen", GREEN) if v else ("clear", AMBER))
+            return ("-", MUTED) if v is None else ((self._tr('filament seen'), GREEN) if v else (self._tr("clear"), AMBER))
         th, rd = sv(self.toolhead_sensor), sv(self.rdm_sensor)
-        rows = [("Toolhead sensor", th[0], th[1]), ("RDM sensor", rd[0], rd[1])]
+        rows = [(self._tr('Toolhead sensor'), th[0], th[1]), (self._tr('RDM sensor'), rd[0], rd[1])]
         local = global_tool - self.instance_data[instance_id]["tool_offset"]
         inv = self.instance_data[instance_id]["inventory"][local]
-        rows.insert(0, ("Material", f"{inv.get('material') or '-'} {inv.get('temp', 0)} °C"))
+        rows.insert(0, (self._tr('Material'), f"{inv.get('material') or '-'} {inv.get('temp', 0)} °C"))
 
         def unl():
             self._send_gcode("UNLOAD_TOOL")
-            self._screen.show_popup_message("Unloading...", 1)
+            self._screen.show_popup_message(self._tr('Unloading...'), 1)
             self._show("home")
 
         def force():
@@ -1107,27 +1129,26 @@ class Panel(base.Panel):
             self._load_tool(global_tool)
             self._show("home")
         if self._sensors_indicate_no_filament():
-            self._confirm(f"Inconsistent state: T{global_tool}",
-                          "The ACE says this tool is loaded, but a sensor reports no filament. "
-                          "The filament may have been removed by hand.", rows,
-                          [("Load again", "ax-green", load), ("Unload", "ax-red", unl)],
+            self._confirm(self._tr('Inconsistent state: T{0}', global_tool),
+                          self._tr('The ACE says this tool is loaded, but a sensor reports no filament. The filament may have been removed by hand.'), rows,
+                          [(self._tr('Load again'), "ax-green", load), (self._tr('Unload'), "ax-red", unl)],
                           cancel_to="slot")
             return
-        self._confirm(f"Unload T{global_tool}?", "The nozzle will heat first.", rows,
-                      [("Unload", "ax-red", unl), ("Force unload", "ax-amber", force)],
-                      "Force unload ignores the sensors. Use it only if the sensors are wrong.",
+        self._confirm(self._tr('Unload T{0}?', global_tool), self._tr('The nozzle will heat first.'), rows,
+                      [(self._tr('Unload'), "ax-red", unl), (self._tr('Force unload'), "ax-amber", force)],
+                      self._tr('Force unload ignores the sensors. Use it only if the sensors are wrong.'),
                       cancel_to="slot")
 
     # -------------------------------------------------------------- progress
     def _build_progress(self):
         page = self._page()
-        self.ax_pg_title = self._lbl("Tool change", "ax-h1")
+        self.ax_pg_title = self._lbl(self._tr('Tool change'), "ax-h1")
         self.ax_pg_sub = self._lbl("", "ax-m")
         self.ax_pg_steps = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
         page.pack_start(self.ax_pg_title, False, False, 0)
         page.pack_start(self.ax_pg_sub, False, False, 0)
         page.pack_start(self._card(self.ax_pg_steps), False, False, 0)
-        page.pack_start(self._btn("Hide", lambda: self._show("home")), False, False, 0)
+        page.pack_start(self._btn(self._tr('Hide'), lambda: self._show("home")), False, False, 0)
         return page
 
     STEP_NAMES = {"heat": "Heat nozzle", "cut": "Cut filament", "retract": "Retract old filament",
@@ -1139,8 +1160,8 @@ class Panel(base.Panel):
         phase = st.get("toolchange_phase", "")
         steps = list(st.get("toolchange_steps") or [])
         tgt = self.target_tool_index
-        self.ax_pg_title.set_text(f"Loading T{tgt}" if tgt != -1 else "Tool change")
-        self.ax_pg_sub.set_text(f"Step: {self.STEP_NAMES.get(phase, phase) or '...'}")
+        self.ax_pg_title.set_text(self._tr('Loading T{0}', tgt) if tgt != -1 else self._tr('Tool change'))
+        self.ax_pg_sub.set_text(self._tr('Step: {0}', self._tr(f"{self.STEP_NAMES.get(phase, phase) or '...'}")))
         for c in self.ax_pg_steps.get_children():
             self.ax_pg_steps.remove(c)
         allsteps = ([phase] if phase and phase not in steps else []) + steps
@@ -1148,7 +1169,7 @@ class Panel(base.Panel):
             act = s == phase
             r = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
             r.get_style_context().add_class("ax-row")
-            r.pack_start(self._lbl(("▶ " if act else "○ ") + self.STEP_NAMES.get(s, s),
+            r.pack_start(self._lbl(("▶ " if act else "○ ") + self._tr(self.STEP_NAMES.get(s, s)),
                                    "ax-t" if act else "ax-m"), True, True, 0)
             self.ax_pg_steps.pack_start(r, False, False, 0)
         self.ax_pg_steps.show_all()
@@ -1156,8 +1177,8 @@ class Panel(base.Panel):
     # ----------------------------------------------------------------- tools
     def _build_tools(self):
         page = self._page()
-        page.pack_start(self._lbl("Utilities", "ax-h1"), False, False, 0)
-        page.pack_start(self._lbl("Slot to work on", "ax-sec"), False, False, 0)
+        page.pack_start(self._lbl(self._tr('Utilities'), "ax-h1"), False, False, 0)
+        page.pack_start(self._lbl(self._tr('Slot to work on'), "ax-sec"), False, False, 0)
         self.ax_tool_box = Gtk.Grid(column_spacing=6, row_spacing=6, column_homogeneous=True)
         page.pack_start(self.ax_tool_box, False, False, 0)
         self.ax_tool_btns = {}
@@ -1165,26 +1186,26 @@ class Panel(base.Panel):
             b = self._btn(f"T{n}", lambda n=n: self._tools_select(n))
             self.ax_tool_box.attach(b, n % 4, n // 4, 1, 1)
             self.ax_tool_btns[n] = b
-        page.pack_start(self._lbl("Move filament", "ax-sec"), False, False, 0)
-        self.ax_btn_feed = self._btn("Feed 100 mm", lambda: self._amount_numpad("feed"), "ax-blue")
-        self.ax_btn_ret = self._btn("Retract 100 mm", lambda: self._amount_numpad("retract"), "ax-blue")
+        page.pack_start(self._lbl(self._tr('Move filament'), "ax-sec"), False, False, 0)
+        self.ax_btn_feed = self._btn(self._tr('Feed 100 mm'), lambda: self._amount_numpad("feed"), "ax-blue")
+        self.ax_btn_ret = self._btn(self._tr('Retract 100 mm'), lambda: self._amount_numpad("retract"), "ax-blue")
         page.pack_start(self._hrow(self.ax_btn_feed, self.ax_btn_ret, homogeneous=True), False, False, 0)
-        page.pack_start(self._hrow(self._btn("Stop feed", lambda: self.spool_stop_feed(None)),
-                                   self._btn("Stop retract", lambda: self.spool_stop_retract(None)),
+        page.pack_start(self._hrow(self._btn(self._tr('Stop feed'), lambda: self.spool_stop_feed(None)),
+                                   self._btn(self._tr('Stop retract'), lambda: self.spool_stop_retract(None)),
                                    homogeneous=True), False, False, 0)
-        page.pack_start(self._lbl("Feed assist", "ax-sec"), False, False, 0)
-        page.pack_start(self._hrow(self._btn("Enable", lambda: self.spool_enable_feed_assist(None)),
-                                   self._btn("Disable", lambda: self.spool_disable_feed_assist(None)),
+        page.pack_start(self._lbl(self._tr('Feed assist'), "ax-sec"), False, False, 0)
+        page.pack_start(self._hrow(self._btn(self._tr('Enable'), lambda: self.spool_enable_feed_assist(None)),
+                                   self._btn(self._tr('Disable'), lambda: self.spool_disable_feed_assist(None)),
                                    homogeneous=True), False, False, 0)
-        page.pack_start(self._lbl("Load and unload", "ax-sec"), False, False, 0)
-        page.pack_start(self._hrow(self._btn("Smart load all", lambda: self.spool_smart_load(None), "ax-green"),
-                                   self._btn("Smart unload", lambda: self.spool_smart_unload(None), "ax-red"),
-                                   self._btn("Full unload", lambda: self._full_unload_confirm(), "ax-amber"),
+        page.pack_start(self._lbl(self._tr('Load and unload'), "ax-sec"), False, False, 0)
+        page.pack_start(self._hrow(self._btn(self._tr('Smart load all'), lambda: self.spool_smart_load(None), "ax-green"),
+                                   self._btn(self._tr('Smart unload'), lambda: self.spool_smart_unload(None), "ax-red"),
+                                   self._btn(self._tr('Full unload'), lambda: self._full_unload_confirm(), "ax-amber"),
                                    homogeneous=True), False, False, 0)
-        page.pack_start(self._lbl("ACE unit", "ax-sec"), False, False, 0)
-        page.pack_start(self._hrow(self._btn("Reconnect", lambda: self.spool_reconnect(None), "ax-blue"),
-                                   self._btn("RFID sync on", lambda: self.spool_enable_rfid_sync(None)),
-                                   self._btn("RFID sync off", lambda: self.spool_disable_rfid_sync(None)),
+        page.pack_start(self._lbl(self._tr('ACE unit'), "ax-sec"), False, False, 0)
+        page.pack_start(self._hrow(self._btn(self._tr('Reconnect'), lambda: self.spool_reconnect(None), "ax-blue"),
+                                   self._btn(self._tr('RFID sync on'), lambda: self.spool_enable_rfid_sync(None)),
+                                   self._btn(self._tr('RFID sync off'), lambda: self.spool_disable_rfid_sync(None)),
                                    homogeneous=True), False, False, 0)
         return page
 
@@ -1192,8 +1213,8 @@ class Panel(base.Panel):
         for n, b in self.ax_tool_btns.items():
             sc = b.get_style_context()
             (sc.add_class if n == self.ax_sel_tool else sc.remove_class)("ax-sel")
-        self.ax_btn_feed.set_label(f"Feed {self.ax_amount} mm")
-        self.ax_btn_ret.set_label(f"Retract {self.ax_amount} mm")
+        self.ax_btn_feed.set_label(self._tr('Feed {0} mm', self.ax_amount))
+        self.ax_btn_ret.set_label(self._tr('Retract {0} mm', self.ax_amount))
 
     def _tools_select(self, n):
         self.ax_sel_tool = n
@@ -1202,10 +1223,10 @@ class Panel(base.Panel):
 
     def _full_unload_confirm(self):
         tool = self.ax_sel_tool
-        self._confirm(f"Full unload T{tool}?",
-                      "Pulls the filament all the way back into the ACE.", [],
-                      [("Full unload", "ax-amber", lambda: (self._send_gcode(f"ACE_FULL_UNLOAD TOOL={tool}"),
-                                                            self._screen.show_popup_message(f"Full unload T{tool}...", 1),
+        self._confirm(self._tr('Full unload T{0}?', tool),
+                      self._tr('Pulls the filament all the way back into the ACE.'), [],
+                      [(self._tr('Full unload'), "ax-amber", lambda: (self._send_gcode(f"ACE_FULL_UNLOAD TOOL={tool}"),
+                                                            self._screen.show_popup_message(self._tr('Full unload T{0}...', tool), 1),
                                                             self._show("tools")))],
                       cancel_to="tools")
 
@@ -1222,15 +1243,17 @@ class Panel(base.Panel):
                 if v <= 0:
                     raise ValueError
             except Exception:
-                self._screen.show_popup_message("Enter a valid positive amount")
+                self._screen.show_popup_message(self._tr('Enter a valid positive amount'))
                 return
             self.ax_amount = v
             cmd = "ACE_FEED" if kind == "feed" else "ACE_RETRACT"
             self._send_gcode(f"{cmd} T={self.ax_sel_tool} LENGTH={v}")
             self._screen.show_popup_message(
-                f"{'Feeding' if kind == 'feed' else 'Retracting'} {v} mm on T{self.ax_sel_tool}", 1)
+                self._tr('{0} {1} mm on T{2}', self._tr('Feeding' if kind == 'feed' else 'Retracting'),
+                         v, self.ax_sel_tool), 1)
             self._show("tools")
-        self._numpad(f"{'Feed' if kind == 'feed' else 'Retract'} T{self.ax_sel_tool} (mm)",
+        self._numpad(self._tr('{0} T{1} (mm)', self._tr('Feed' if kind == 'feed' else 'Retract'),
+                              self.ax_sel_tool),
                      str(self.ax_amount), done, "tools")
 
     # ---------------------------------------------------------------- numpad
@@ -1243,17 +1266,17 @@ class Panel(base.Panel):
         g = Gtk.Grid(column_spacing=6, row_spacing=6, column_homogeneous=True)
         keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "CLR", "0", "<"]
         for n, k in enumerate(keys):
-            g.attach(self._btn(k, lambda k=k: self._np_key(k)), n % 3, n // 3, 1, 1)
+            g.attach(self._btn(self._tr(k), lambda k=k: self._np_key(k)), n % 3, n // 3, 1, 1)
         self.ax_np_dec = g
         page.pack_start(g, False, False, 0)
         gh = Gtk.Grid(column_spacing=6, row_spacing=6, column_homogeneous=True)
         hkeys = list("0123456789ABCDEF") + ["CLR", "<"]
         for n, k in enumerate(hkeys):
-            gh.attach(self._btn(k, lambda k=k: self._np_key(k)), n % 6, n // 6, 1, 1)
+            gh.attach(self._btn(self._tr(k), lambda k=k: self._np_key(k)), n % 6, n // 6, 1, 1)
         self.ax_np_hex = gh
         page.pack_start(gh, False, False, 0)
-        page.pack_start(self._hrow(self._btn("OK", lambda: self._np_ok(), "ax-green"),
-                                   self._btn("Cancel", lambda: self._show(self._np_back)), homogeneous=True),
+        page.pack_start(self._hrow(self._btn(self._tr('OK'), lambda: self._np_ok(), "ax-green"),
+                                   self._btn(self._tr('Cancel'), lambda: self._show(self._np_back)), homogeneous=True),
                         False, False, 0)
         return page
 
@@ -1282,7 +1305,7 @@ class Panel(base.Panel):
     def _np_ok(self):
         if getattr(self, "_np_hex", False):
             if len(self._np_buf) != 6:
-                self._screen.show_popup_message("Enter 6 characters, 0-9 and A-F.", 2)
+                self._screen.show_popup_message(self._tr('Enter 6 characters, 0-9 and A-F.'), 2)
                 return
             self._np_cb(self._np_buf)
             return
@@ -1292,12 +1315,12 @@ class Panel(base.Panel):
     # ---------------------------------------------------------------- dryer
     def _build_dryer(self):
         page = self._page()
-        page.pack_start(self._lbl("Dryer", "ax-h1"), False, False, 0)
+        page.pack_start(self._lbl(self._tr('Dryer'), "ax-h1"), False, False, 0)
         self.ax_dr_unit_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         self.ax_dr_unit_box.set_homogeneous(True)
         self.ax_dr_unit_btns = {}
         for key in ["ALL"] + list(self.ace_instances):
-            b = self._btn("All units" if key == "ALL" else f"ACE {key}", lambda k=key: self._dryer_pick(k))
+            b = self._btn(self._tr('All units') if key == "ALL" else f"ACE {key}", lambda k=key: self._dryer_pick(k))
             self.ax_dr_unit_box.pack_start(b, True, True, 0)
             self.ax_dr_unit_btns[key] = b
         if len(self.ace_instances) > 1:
@@ -1308,11 +1331,11 @@ class Panel(base.Panel):
         self.ax_dr_gauge.connect("draw", self._draw_gauge)
         page.pack_start(self.ax_dr_status, False, False, 0)
         page.pack_start(self.ax_dr_gauge, False, False, 0)
-        page.pack_start(self._lbl("Presets", "ax-sec"), False, False, 0)
+        page.pack_start(self._lbl(self._tr('Presets'), "ax-sec"), False, False, 0)
         g = Gtk.Grid(column_spacing=6, row_spacing=6, column_homogeneous=True)
         self.ax_preset_btns = {}
         for n, (name, t, d) in enumerate(PRESETS):
-            b = self._btn(f"{name}\n{t}° · {d // 60} h" if t else "Custom\nsliders",
+            b = self._btn(f"{name}\n{t}° · {d // 60} h" if t else self._tr('Custom\nsliders'),
                           lambda name=name, t=t, d=d: self._dryer_preset(name, t, d))
             b.get_child().set_justify(Gtk.Justification.CENTER)
             g.attach(b, n % 3, n // 3, 1, 1)
@@ -1320,8 +1343,8 @@ class Panel(base.Panel):
         page.pack_start(g, False, False, 0)
         self.ax_dr_temp = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 25, 65, 5)
         self.ax_dr_dur = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 30, 480, 30)
-        for sc, name, cb in ((self.ax_dr_temp, "Temperature (°C)", self._dryer_temp_changed),
-                             (self.ax_dr_dur, "Duration (min)", self._dryer_dur_changed)):
+        for sc, name, cb in ((self.ax_dr_temp, self._tr('Temperature (°C)'), self._dryer_temp_changed),
+                             (self.ax_dr_dur, self._tr('Duration (min)'), self._dryer_dur_changed)):
             sc.set_draw_value(True)
             sc.set_value_pos(Gtk.PositionType.RIGHT)
             sc.connect("value-changed", cb)
@@ -1329,8 +1352,8 @@ class Panel(base.Panel):
             page.pack_start(sc, False, False, 0)
         self.ax_dr_temp.set_value(45)
         self.ax_dr_dur.set_value(240)
-        page.pack_start(self._hrow(self._btn("Start dryer", self._dryer_start, "ax-amber"),
-                                   self._btn("Stop", self._dryer_stop, "ax-blue"), homogeneous=True),
+        page.pack_start(self._hrow(self._btn(self._tr('Start dryer'), self._dryer_start, "ax-amber"),
+                                   self._btn(self._tr('Stop'), self._dryer_stop, "ax-blue"), homogeneous=True),
                         False, False, 0)
         return page
 
@@ -1366,13 +1389,13 @@ class Panel(base.Panel):
         for iid in self._dryer_targets():
             p = f" INSTANCE={iid}" if iid > 0 else ""
             self._send_gcode(f"ACE_START_DRYING{p} TEMP={t} DURATION={self.ax_dryer_dur}")
-        self._screen.show_popup_message(f"Dryer {t}°C for {self.ax_dryer_dur} min", 2)
+        self._screen.show_popup_message(self._tr('Dryer {0}°C for {1} min', t, self.ax_dryer_dur), 2)
 
     def _dryer_stop(self):
         for iid in self._dryer_targets():
             p = f" INSTANCE={iid}" if iid > 0 else ""
             self._send_gcode(f"ACE_STOP_DRYING{p}")
-        self._screen.show_popup_message("Stopping dryer", 1)
+        self._screen.show_popup_message(self._tr('Stopping dryer'), 1)
 
     def _dryer_info(self):
         iids = self._dryer_targets()
@@ -1389,9 +1412,9 @@ class Panel(base.Panel):
         if st == "drying":
             rt = int(ds.get("remain_time", 0))
             self.ax_dr_status.set_markup(
-                f'<span foreground="{GREEN}">Drying · {rt // 3600}h {(rt % 3600) // 60}m left</span>')
+                self._tr('<span foreground="{0}">Drying · {1}h {2}m left</span>', GREEN, f'{rt // 3600}', f'{rt % 3600 // 60}'))
         else:
-            self.ax_dr_status.set_markup(f'<span foreground="{MUTED}">Stopped</span>')
+            self.ax_dr_status.set_markup(self._tr('<span foreground="{0}">Stopped</span>', MUTED))
         self.ax_dr_gauge.queue_draw()
 
     def _draw_gauge(self, area, cr):
@@ -1418,7 +1441,10 @@ class Panel(base.Panel):
         cr.show_text(t)
         cr.set_font_size(max(9, 15 * self.ax_scale))
         cr.set_source_rgb(0.55, 0.57, 0.59)
-        t2 = f"target {tgt:.0f}°" if r < 70 else f"inside the ACE · target {tgt:.0f}°"
+        t2 = self._tr('target {0}°', f'{tgt:.0f}') if r < 70 else self._tr('inside the ACE · target {0}°', f'{tgt:.0f}')
+        if self._ace_messages:
+            self._draw_label(cr, cx, cy + 32, t2, max(9, 15 * self.ax_scale), True, "c")
+            return False
         ex = cr.text_extents(t2)
         cr.move_to(cx - ex.width / 2, cy + 32)
         cr.show_text(t2)
@@ -1427,29 +1453,29 @@ class Panel(base.Panel):
     # --------------------------------------------------------------- status
     def _build_status(self):
         page = self._page()
-        page.pack_start(self._lbl("Status", "ax-h1"), False, False, 0)
+        page.pack_start(self._lbl(self._tr('Status'), "ax-h1"), False, False, 0)
         self.ax_st_conn = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
         self.ax_st_sens = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
         self.ax_st_stats = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
-        page.pack_start(self._lbl("ACE units", "ax-sec"), False, False, 0)
+        page.pack_start(self._lbl(self._tr('ACE units'), "ax-sec"), False, False, 0)
         page.pack_start(self._card(self.ax_st_conn), False, False, 0)
-        page.pack_start(self._lbl("Sensors", "ax-sec"), False, False, 0)
+        page.pack_start(self._lbl(self._tr('Sensors'), "ax-sec"), False, False, 0)
         page.pack_start(self._card(self.ax_st_sens), False, False, 0)
-        page.pack_start(self._btn("Fix the filament position", lambda: self._show("position"), "ax-blue"),
+        page.pack_start(self._btn(self._tr('Fix the filament position'), lambda: self._show("position"), "ax-blue"),
                         False, False, 0)
-        page.pack_start(self._lbl("Usage", "ax-sec"), False, False, 0)
+        page.pack_start(self._lbl(self._tr('Usage'), "ax-sec"), False, False, 0)
         page.pack_start(self._card(self.ax_st_stats), False, False, 0)
         self.ax_st_reset = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         self.ax_st_reset.set_homogeneous(True)
-        for what, label in (("cuts", "Reset cuts"), ("tool_changes", "Reset changes"), ("purge_mm", "Reset purge")):
+        for what, label in (("cuts", self._tr('Reset cuts')), ("tool_changes", self._tr('Reset changes')), ("purge_mm", self._tr('Reset purge'))):
             self.ax_st_reset.pack_start(self._btn(label, lambda w=what, l=label: self._reset_stat(w, l)),
                                         True, True, 0)
         page.pack_start(self.ax_st_reset, False, False, 0)
         return page
 
     def _reset_stat(self, what, label):
-        self._confirm(f"{label}?", "The counter goes back to 0.", [],
-                      [("Reset", "ax-amber", lambda: (self._send_gcode(f"ACE_RESET_STATS WHAT={what}"),
+        self._confirm(f"{label}?", self._tr('The counter goes back to 0.'), [],
+                      [(self._tr('Reset'), "ax-amber", lambda: (self._send_gcode(f"ACE_RESET_STATS WHAT={what}"),
                                                       self._show("status")))], cancel_to="status")
 
     def _clear(self, box):
@@ -1466,31 +1492,31 @@ class Panel(base.Panel):
                 f"ACE {iid}", ""), False, False, 0)
             row = self.ax_st_conn.get_children()[-1]
             row.get_children()[-1].set_markup(
-                f'<span foreground="{GREEN if good else AMBER}">{st}</span>')
+                f'<span foreground="{GREEN if good else AMBER}">{self._tr(st)}</span>')
             detail = " · ".join(str(x) for x in (e.get("model"), e.get("firmware"), e.get("usb_port")) if x)
             if detail:
                 self.ax_st_conn.pack_start(self._lbl(detail, "ax-m"), False, False, 0)
         self._clear(self.ax_st_sens)
 
         def sv(v):
-            return ("not fitted", MUTED) if v is None else (("filament seen", GREEN) if v else ("clear", MUTED))
-        for name, v in (("Toolhead sensor", self.toolhead_sensor), ("RDM sensor", self.rdm_sensor)):
+            return (self._tr('not fitted'), MUTED) if v is None else ((self._tr('filament seen'), GREEN) if v else (self._tr("clear"), MUTED))
+        for name, v in ((self._tr('Toolhead sensor'), self.toolhead_sensor), (self._tr('RDM sensor'), self.rdm_sensor)):
             row = self._kv(name, "")
             t, c = sv(v)
             row.get_children()[-1].set_markup(f'<span foreground="{c}">{t}</span>')
             self.ax_st_sens.pack_start(row, False, False, 0)
         pos = self.ax_saved.get("ace_filament_pos", "unknown")
-        self.ax_st_sens.pack_start(self._kv("Saved position", str(pos)), False, False, 0)
+        self.ax_st_sens.pack_start(self._kv(self._tr('Saved position'), self._tr(str(pos))), False, False, 0)
         self._clear(self.ax_st_stats)
         stats = self.ax_state.get("stats") or {}
         cuts = int(stats.get("cuts", 0))
-        self.ax_st_stats.pack_start(self._kv("Tool changes", str(stats.get("tool_changes", 0))), False, False, 0)
-        self.ax_st_stats.pack_start(self._kv("Purged", f"{float(stats.get('purge_mm', 0)) / 1000:.2f} m"),
+        self.ax_st_stats.pack_start(self._kv(self._tr('Tool changes'), str(stats.get("tool_changes", 0))), False, False, 0)
+        self.ax_st_stats.pack_start(self._kv(self._tr('Purged'), f"{float(stats.get('purge_mm', 0)) / 1000:.2f} m"),
                                     False, False, 0)
-        row = self._kv("Cuts (blade life)", f"{cuts} of {BLADE_LIFE_CUTS}")
+        row = self._kv(self._tr('Cuts (blade life)'), self._tr('{0} of {1}', cuts, BLADE_LIFE_CUTS))
         self.ax_st_stats.pack_start(row, False, False, 0)
         if cuts >= BLADE_LIFE_CUTS * 0.9:
-            self.ax_st_stats.pack_start(self._lbl("Check or replace the cutter blade soon.", "ax-warn"),
+            self.ax_st_stats.pack_start(self._lbl(self._tr('Check or replace the cutter blade soon.'), "ax-warn"),
                                         False, False, 0)
         pb = Gtk.ProgressBar()
         pb.set_fraction(min(1.0, cuts / BLADE_LIFE_CUTS))
@@ -1501,10 +1527,10 @@ class Panel(base.Panel):
     # ---------------------------------------------------------------- check
     def _build_check(self):
         page = self._page()
-        page.pack_start(self._lbl("Check the print", "ax-h1"), False, False, 0)
-        page.pack_start(self._lbl("Compare a file's colors with the loaded spools.", "ax-m", wrap=True),
+        page.pack_start(self._lbl(self._tr('Check the print'), "ax-h1"), False, False, 0)
+        page.pack_start(self._lbl(self._tr("Compare a file's colors with the loaded spools."), "ax-m", wrap=True),
                         False, False, 0)
-        page.pack_start(self._lbl("File", "ax-sec"), False, False, 0)
+        page.pack_start(self._lbl(self._tr('File'), "ax-sec"), False, False, 0)
         self.ax_ck_files = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         page.pack_start(self.ax_ck_files, False, False, 0)
         self.ax_ck_title = self._lbl("", "ax-h2", wrap=True)
@@ -1545,12 +1571,12 @@ class Panel(base.Panel):
                 pass
             names = ([cur] if cur else []) + [f["path"] for f in files if f.get("path") != cur]
             for nm in names[:5]:
-                b = self._btn(("Printing: " if nm == cur else "") + nm,
+                b = self._btn((self._tr('Printing: ') if nm == cur else "") + nm,
                               lambda nm=nm: self._check_file(nm))
                 b.get_child().set_ellipsize(Pango.EllipsizeMode.MIDDLE)
                 self.ax_ck_files.pack_start(b, False, False, 0)
             if not names:
-                self.ax_ck_files.pack_start(self._lbl("No G-code files found.", "ax-m"), False, False, 0)
+                self.ax_ck_files.pack_start(self._lbl(self._tr('No G-code files found.'), "ax-m"), False, False, 0)
             self.ax_ck_files.show_all()
         self._http("/server/files/list?root=gcodes", got)
 
@@ -1570,7 +1596,7 @@ class Panel(base.Panel):
             try:
                 m = data["result"]
             except Exception:
-                self.ax_ck_msg.set_text("Could not read the file's details.")
+                self.ax_ck_msg.set_text(self._tr("Could not read the file's details."))
                 return
             types = self._split(m.get("filament_type"))
             cols = self._split(m.get("filament_colors") or m.get("filament_colour"))
@@ -1623,30 +1649,30 @@ class Panel(base.Panel):
             d.get_style_context().add_class("ax-dot")
             d.override_background_color(Gtk.StateFlags.NORMAL, rgba(col or [90, 90, 90]))
             v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
-            v.pack_start(self._lbl(f"Print T{tool} needs {mat or 'any'}{' ' + hexcol(col) if col else ''}",
+            v.pack_start(self._lbl(self._tr('Print T{0} needs {1}{2}', tool, f"{mat or 'any'}", f"{(' ' + hexcol(col) if col else '')}"),
                                    "ax-t"), False, False, 0)
             if slot and slot.get("status") == "ready":
-                sub = f"Slot T{src} has {slot.get('material') or '-'} {hexcol(slot.get('color') or [0, 0, 0])}"
+                sub = self._tr('Slot T{0} has {1} {2}', src, f"{slot.get('material') or '-'}", f"{hexcol(slot.get('color') or [0, 0, 0])}")
             else:
-                sub = f"Slot T{src} is empty"
+                sub = self._tr('Slot T{0} is empty', src)
             v.pack_start(self._lbl(sub, "ax-ok" if ok else "ax-warn"), False, False, 0)
             r.pack_start(d, False, False, 0)
             r.pack_start(v, True, True, 0)
-            b = self._btn("OK" if ok else "Swap", None, "")
+            b = self._btn(self._tr('OK') if ok else self._tr('Swap'), None, "")
             if not ok:
                 b.connect("clicked", lambda _b, t=tool: self._check_swap(t))
             else:
                 b.set_sensitive(False)
             r.pack_end(b, False, False, 0)
             self.ax_ck_rows.pack_start(r, False, False, 0)
-        self.ax_ck_msg.set_text("Every tool has a matching spool." if not problems
-                                else f"{problems} tool(s) do not match. Tap Swap to choose another slot.")
+        self.ax_ck_msg.set_text(self._tr('Every tool has a matching spool.') if not problems
+                                else self._tr('{0} tool(s) do not match. Tap Swap to choose another slot.', problems))
         self._clear(self.ax_ck_btns)
         if ck["map"]:
-            self.ax_ck_btns.pack_start(self._btn("Apply swap", self._check_apply, "ax-amber"), True, True, 0)
-        self.ax_ck_btns.pack_start(self._btn("Clear tool map",
+            self.ax_ck_btns.pack_start(self._btn(self._tr('Apply swap'), self._check_apply, "ax-amber"), True, True, 0)
+        self.ax_ck_btns.pack_start(self._btn(self._tr('Clear tool map'),
                                              lambda: (self._send_gcode("ACE_CLEAR_TOOL_MAP"),
-                                                      self._screen.show_popup_message("Tool map cleared", 1))),
+                                                      self._screen.show_popup_message(self._tr('Tool map cleared'), 1))),
                                    True, True, 0)
         self.ax_ck_rows.show_all()
         self.ax_ck_btns.show_all()
@@ -1659,7 +1685,7 @@ class Panel(base.Panel):
         cands = [t for t in range(len(self.ace_instances) * 4)
                  if t not in used and self._tool_match(req, self._slot_for_tool(t))]
         if not cands:
-            self._screen.show_popup_message("No ready spool matches this tool.", 2)
+            self._screen.show_popup_message(self._tr('No ready spool matches this tool.'), 2)
             return
         cur = ck["map"].get(tool, tool)
         nxt = cands[(cands.index(cur) + 1) % len(cands)] if cur in cands else cands[0]
@@ -1670,58 +1696,58 @@ class Panel(base.Panel):
         ck = self.ax_check
         m = ",".join(f"{a}:{b}" for a, b in sorted(ck["map"].items()))
         self._send_gcode(f'ACE_SET_TOOL_MAP MAP={m} FILE="{ck["file"]}"')
-        self._screen.show_popup_message(f"Tool map set: {m}", 2)
+        self._screen.show_popup_message(self._tr('Tool map set: {0}', m), 2)
 
     # -------------------------------------------------------------- settings
     def _build_settings(self):
         page = self._page()
-        page.pack_start(self._lbl("Settings", "ax-h1"), False, False, 0)
+        page.pack_start(self._lbl(self._tr('Settings'), "ax-h1"), False, False, 0)
         self.ax_settings_dep = []
-        page.pack_start(self._lbl("During a print", "ax-sec"), False, False, 0)
+        page.pack_start(self._lbl(self._tr('During a print'), "ax-sec"), False, False, 0)
         c = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
         self.endless_spool_switch = Gtk.Switch()
         self.endless_spool_status = Gtk.Label()
         self.endless_spool_switch.connect("notify::active", self.on_endless_spool_toggled)
         self.endless_spool_control = self._switch_row(
-            "Endless spool", "When a spool runs out, keep printing from another slot.", self.endless_spool_switch)
+            self._tr('Endless spool'), self._tr('When a spool runs out, keep printing from another slot.'), self.endless_spool_switch)
         c.pack_start(self.endless_spool_control, False, False, 0)
         self.ax_match_btns = {}
         mr = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         mr.set_homogeneous(True)
-        for k, t in (("exact", "Exact"), ("material", "Material"), ("next", "Next")):
+        for k, t in (("exact", self._tr('Exact')), ("material", self._tr('Material')), ("next", self._tr('Next'))):
             b = self._btn(t, lambda k=k: self.on_match_mode_selected(k))
             mr.pack_start(b, True, True, 0)
             self.ax_match_btns[k] = b
         c.pack_start(mr, False, False, 6)
-        self.ax_chain_btn = self._btn("Takeover order...", lambda: self._show("chain"), "ax-blue")
+        self.ax_chain_btn = self._btn(self._tr('Takeover order...'), lambda: self._show("chain"), "ax-blue")
         c.pack_start(self.ax_chain_btn, False, False, 0)
         page.pack_start(self._card(c), False, False, 0)
         self.ax_settings_dep += [self.endless_spool_control, mr, self.ax_chain_btn]
 
-        page.pack_start(self._lbl("The ACE", "ax-sec"), False, False, 0)
+        page.pack_start(self._lbl(self._tr('The ACE'), "ax-sec"), False, False, 0)
         c2 = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
         self.ace_pro_switch = Gtk.Switch()
         self.ace_pro_status = Gtk.Label()
         self.ace_pro_switch.connect("notify::active", self.on_ace_pro_toggled)
         self.ace_pro_control = self._switch_row(
-            "ACE Pro driver", "Turn off to run the printer without the ACE.", self.ace_pro_switch)
+            self._tr('ACE Pro driver'), self._tr('Turn off to run the printer without the ACE.'), self.ace_pro_switch)
         c2.pack_start(self.ace_pro_control, False, False, 0)
-        rf = self._hrow(self._btn("Read RFID: on", lambda: self.spool_enable_rfid_sync(None)),
-                        self._btn("Read RFID: off", lambda: self.spool_disable_rfid_sync(None)), homogeneous=True)
-        tg = self._hrow(self._btn("Tangle detection on", lambda: self._tangle(1)),
-                        self._btn("Tangle detection off", lambda: self._tangle(0)), homogeneous=True)
+        rf = self._hrow(self._btn(self._tr('Read RFID: on'), lambda: self.spool_enable_rfid_sync(None)),
+                        self._btn(self._tr('Read RFID: off'), lambda: self.spool_disable_rfid_sync(None)), homogeneous=True)
+        tg = self._hrow(self._btn(self._tr('Tangle detection on'), lambda: self._tangle(1)),
+                        self._btn(self._tr('Tangle detection off'), lambda: self._tangle(0)), homogeneous=True)
         c2.pack_start(rf, False, False, 4)
         c2.pack_start(tg, False, False, 4)
         page.pack_start(self._card(c2), False, False, 0)
         self.ax_settings_dep += [rf, tg]
 
-        page.pack_start(self._lbl("Speeds and purge", "ax-sec"), False, False, 0)
-        sp = self._btn("Feed, retract and purge...", lambda: self._show("speeds"), "ax-blue")
+        page.pack_start(self._lbl(self._tr('Speeds and purge'), "ax-sec"), False, False, 0)
+        sp = self._btn(self._tr('Feed, retract and purge...'), lambda: self._show("speeds"), "ax-blue")
         page.pack_start(sp, False, False, 0)
-        self.ax_fw_btn = self._btn("ACE2 firmware update...", lambda: self._show("firmware"), "ax-blue")
+        self.ax_fw_btn = self._btn(self._tr('ACE2 firmware update...'), lambda: self._show("firmware"), "ax-blue")
         page.pack_start(self.ax_fw_btn, False, False, 0)
-        page.pack_start(self._lbl("Maintenance", "ax-sec"), False, False, 0)
-        page.pack_start(self._btn("Reset slot inventory...", self._inv_reset_confirm, "ax-amber"), False, False, 0)
+        page.pack_start(self._lbl(self._tr('Maintenance'), "ax-sec"), False, False, 0)
+        page.pack_start(self._btn(self._tr('Reset slot inventory...'), self._inv_reset_confirm, "ax-amber"), False, False, 0)
         self.ax_settings_dep += [sp, self.ax_fw_btn]
         return page
 
@@ -1735,24 +1761,23 @@ class Panel(base.Panel):
 
     def _tangle(self, v):
         self._send_gcode(f"ACE_TANGLE_DETECTION ENABLE={v}")
-        self._screen.show_popup_message("Tangle detection " + ("on" if v else "off"), 1)
+        self._screen.show_popup_message(self._tr('Tangle detection ') + (self._tr("on") if v else self._tr("off")), 1)
 
     def _inv_reset_confirm(self):
         iid = self.current_instance
-        self._confirm(f"Reset ACE {iid} inventory?",
-                      "Every slot of this unit is marked empty until the ACE reports its spools again.",
-                      [], [("Reset", "ax-amber", lambda: (
+        self._confirm(self._tr('Reset ACE {0} inventory?', iid),
+                      self._tr('Every slot of this unit is marked empty until the ACE reports its spools again.'),
+                      [], [(self._tr('Reset'), "ax-amber", lambda: (
                           self._send_gcode(f"ACE_RESET_PERSISTENT_INVENTORY INSTANCE={iid}"),
-                          self._screen.show_popup_message("Inventory reset", 2), self._show("settings")))],
+                          self._screen.show_popup_message(self._tr('Inventory reset'), 2), self._show("settings")))],
                       cancel_to="settings")
 
     # ----------------------------------------------------------------- chain
     def _build_chain(self):
         page = self._page()
-        page.pack_start(self._lbl("Endless spool takeover order", "ax-h1"), False, False, 0)
-        page.pack_start(self._lbl("When this tool runs out, these slots take over, in the order you tap. "
-                                  "If none is ready, the match mode applies.", "ax-m", wrap=True), False, False, 0)
-        page.pack_start(self._lbl("Tool that runs out", "ax-sec"), False, False, 0)
+        page.pack_start(self._lbl(self._tr('Endless spool takeover order'), "ax-h1"), False, False, 0)
+        page.pack_start(self._lbl(self._tr('When this tool runs out, these slots take over, in the order you tap. If none is ready, the match mode applies.'), "ax-m", wrap=True), False, False, 0)
+        page.pack_start(self._lbl(self._tr('Tool that runs out'), "ax-sec"), False, False, 0)
         self.ax_ch_tools = Gtk.Grid(column_spacing=6, row_spacing=6, column_homogeneous=True)
         self.ax_ch_tbtns, self.ax_ch_nbtns = {}, {}
         n = len(self.ace_instances) * 4
@@ -1761,7 +1786,7 @@ class Panel(base.Panel):
             self.ax_ch_tools.attach(b, t % 4, t // 4, 1, 1)
             self.ax_ch_tbtns[t] = b
         page.pack_start(self.ax_ch_tools, False, False, 0)
-        page.pack_start(self._lbl("Takes over, in order", "ax-sec"), False, False, 0)
+        page.pack_start(self._lbl(self._tr('Takes over, in order'), "ax-sec"), False, False, 0)
         self.ax_ch_next = Gtk.Grid(column_spacing=6, row_spacing=6, column_homogeneous=True)
         for t in range(n):
             b = self._btn(f"T{t}", lambda t=t: self._chain_toggle(t))
@@ -1770,12 +1795,12 @@ class Panel(base.Panel):
         page.pack_start(self.ax_ch_next, False, False, 0)
         self.ax_ch_sum = self._lbl("", "ax-t", wrap=True)
         page.pack_start(self.ax_ch_sum, False, False, 0)
-        page.pack_start(self._hrow(self._btn("Save order", self._chain_save, "ax-green"),
-                                   self._btn("Remove order", self._chain_remove, "ax-amber"),
+        page.pack_start(self._hrow(self._btn(self._tr('Save order'), self._chain_save, "ax-green"),
+                                   self._btn(self._tr('Remove order'), self._chain_remove, "ax-amber"),
                                    homogeneous=True), False, False, 0)
-        page.pack_start(self._btn("Remove all orders",
+        page.pack_start(self._btn(self._tr('Remove all orders'),
                                   lambda: (self._send_gcode("ACE_CLEAR_ENDLESS_CHAIN"),
-                                           self._screen.show_popup_message("All orders removed", 1))),
+                                           self._screen.show_popup_message(self._tr('All orders removed'), 1))),
                         False, False, 0)
         return page
 
@@ -1812,24 +1837,24 @@ class Panel(base.Panel):
                 b.set_label(f"T{t}")
             b.set_sensitive(t != self.ax_chain_tool)
         self.ax_ch_sum.set_text(f"T{self.ax_chain_tool} → " + (", ".join(f"T{t}" for t in self.ax_chain_pick)
-                                                              if self.ax_chain_pick else "(match mode applies)"))
+                                                              if self.ax_chain_pick else self._tr('(match mode applies)')))
 
     def _chain_save(self):
         nxt = ",".join(str(t) for t in self.ax_chain_pick)
         self._send_gcode(f"ACE_SET_ENDLESS_CHAIN TOOL={self.ax_chain_tool} NEXT={nxt}")
-        self._screen.show_popup_message("Order saved", 1)
+        self._screen.show_popup_message(self._tr('Order saved'), 1)
 
     def _chain_remove(self):
         self.ax_chain_pick = []
         self._send_gcode(f"ACE_SET_ENDLESS_CHAIN TOOL={self.ax_chain_tool} NEXT=")
-        self._screen.show_popup_message("Order removed", 1)
+        self._screen.show_popup_message(self._tr('Order removed'), 1)
         self._refresh_chain()
 
     # ---------------------------------------------------------------- speeds
     def _build_speeds(self):
         page = self._page()
-        page.pack_start(self._lbl("Feed, retract and purge", "ax-h1"), False, False, 0)
-        page.pack_start(self._lbl("Slot", "ax-sec"), False, False, 0)
+        page.pack_start(self._lbl(self._tr('Feed, retract and purge'), "ax-h1"), False, False, 0)
+        page.pack_start(self._lbl(self._tr('Slot'), "ax-sec"), False, False, 0)
         self.ax_sp_tool = Gtk.Grid(column_spacing=6, row_spacing=6, column_homogeneous=True)
         self.ax_sp_btns = {}
         for t in range(len(self.ace_instances) * 4):
@@ -1839,16 +1864,16 @@ class Panel(base.Panel):
         page.pack_start(self.ax_sp_tool, False, False, 0)
         self.ax_sp_val = {}
         for key, title, step, lo, hi, unit in (
-                ("feed", "Feed speed", 5, 10, 200, "mm/s"), ("retract", "Retract speed", 5, 10, 200, "mm/s")):
+                ("feed", self._tr('Feed speed'), 5, 10, 200, "mm/s"), ("retract", self._tr('Retract speed'), 5, 10, 200, "mm/s")):
             page.pack_start(self._stepper(key, title, step, lo, hi, unit), False, False, 0)
-        page.pack_start(self._hrow(self._btn("Set feed speed", lambda: self._speed_send("feed"), "ax-green"),
-                                   self._btn("Set retract speed", lambda: self._speed_send("retract"), "ax-green"),
+        page.pack_start(self._hrow(self._btn(self._tr('Set feed speed'), lambda: self._speed_send("feed"), "ax-green"),
+                                   self._btn(self._tr('Set retract speed'), lambda: self._speed_send("retract"), "ax-green"),
                                    homogeneous=True), False, False, 0)
-        for key, title, step, lo, hi, unit in (("plen", "Purge length", 5, 0, 300, "mm"),
-                                               ("pspeed", "Purge speed", 50, 50, 1500, "mm/min")):
+        for key, title, step, lo, hi, unit in (("plen", self._tr('Purge length'), 5, 0, 300, "mm"),
+                                               ("pspeed", self._tr('Purge speed'), 50, 50, 1500, "mm/min")):
             page.pack_start(self._stepper(key, title, step, lo, hi, unit), False, False, 0)
-        page.pack_start(self._btn("Set purge", self._purge_send, "ax-green"), False, False, 0)
-        page.pack_start(self._lbl("Values start from the driver defaults; nothing changes until you tap Set.",
+        page.pack_start(self._btn(self._tr('Set purge'), self._purge_send, "ax-green"), False, False, 0)
+        page.pack_start(self._lbl(self._tr('Values start from the driver defaults; nothing changes until you tap Set.'),
                                   "ax-m", wrap=True), False, False, 0)
         return page
 
@@ -1877,21 +1902,22 @@ class Panel(base.Panel):
     def _speed_send(self, kind):
         cmd = "ACE_SET_FEED_SPEED" if kind == "feed" else "ACE_SET_RETRACT_SPEED"
         self._send_gcode(f"{cmd} T={self.ax_sel_tool} SPEED={self.ax_speed[kind]}")
-        self._screen.show_popup_message(f"T{self.ax_sel_tool}: {kind} speed {self.ax_speed[kind]}", 2)
+        self._screen.show_popup_message(self._tr('T{0}: {1} speed {2}', self.ax_sel_tool, self._tr(kind), self.ax_speed[kind]), 2)
 
     def _purge_send(self):
         self._send_gcode(f"ACE_SET_PURGE_AMOUNT PURGELENGTH={self.ax_speed['plen']} "
                          f"PURGESPEED={self.ax_speed['pspeed']}")
-        self._screen.show_popup_message("Purge amount set", 2)
+        self._screen.show_popup_message(self._tr('Purge amount set'), 2)
 
     # -------------------------------------------------------------- position
     def _build_position(self):
         page = self._page()
-        page.pack_start(self._lbl("Where is the filament?", "ax-h1"), False, False, 0)
-        page.pack_start(self._lbl("The printer lost track of it. Tell it, or let it check the sensors.",
+        page.pack_start(self._lbl(self._tr('Where is the filament?'), "ax-h1"), False, False, 0)
+        page.pack_start(self._lbl(self._tr('The printer lost track of it. Tell it, or let it check the sensors.'),
                                   "ax-m", wrap=True), False, False, 0)
         self.ax_pos_btns = {}
         for key, title, sub in FIL_STATES:
+            title, sub = self._tr(title), self._tr(sub)
             b = Gtk.Button()
             b.get_style_context().add_class("ax-btn")
             v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
@@ -1903,10 +1929,10 @@ class Panel(base.Panel):
             self.ax_pos_btns[key] = b
         self.ax_pos_sens = self._lbl("", "ax-m", wrap=True)
         page.pack_start(self.ax_pos_sens, False, False, 0)
-        page.pack_start(self._hrow(self._btn("Apply", self._pos_apply, "ax-amber"),
-                                   self._btn("Use the sensors", self._pos_sensors, "ax-blue"),
+        page.pack_start(self._hrow(self._btn(self._tr('Apply'), self._pos_apply, "ax-amber"),
+                                   self._btn(self._tr('Use the sensors'), self._pos_sensors, "ax-blue"),
                                    homogeneous=True), False, False, 0)
-        page.pack_start(self._btn("Unload everything", self._pos_unload, "ax-red"), False, False, 0)
+        page.pack_start(self._btn(self._tr('Unload everything'), self._pos_unload, "ax-red"), False, False, 0)
         return page
 
     def _refresh_position(self):
@@ -1914,10 +1940,7 @@ class Panel(base.Panel):
             sc = b.get_style_context()
             (sc.add_class if k == self.ax_fil_state else sc.remove_class)("ax-sel")
         self.ax_pos_sens.set_text(
-            f"Sensors now: toolhead {'seen' if self.toolhead_sensor else 'clear'}, "
-            f"RDM {'seen' if self.rdm_sensor else 'clear'}. "
-            f"Saved position: {self.ax_saved.get('ace_filament_pos', 'unknown')}. "
-            "Setting the position does not move filament.")
+            self._tr('Sensors now: toolhead {0}, RDM {1}. Saved position: {2}. Setting the position does not move filament.', self._tr(f"{('seen' if self.toolhead_sensor else 'clear')}"), self._tr(f"{('seen' if self.rdm_sensor else 'clear')}"), self._tr(f"{self.ax_saved.get('ace_filament_pos', 'unknown')}")))
 
     def _pos_pick(self, k):
         self.ax_fil_state = k
@@ -1931,10 +1954,10 @@ class Panel(base.Panel):
 
     def _pos_apply(self):
         if self._printing():
-            self._screen.show_popup_message("Not while printing.", 2)
+            self._screen.show_popup_message(self._tr('Not while printing.'), 2)
             return
         self._send_gcode(f"ACE_DEBUG_SET_FILAMENT_STATE STATE={self.ax_fil_state}")
-        self._screen.show_popup_message(f"Position set: {self.ax_fil_state}", 2)
+        self._screen.show_popup_message(self._tr('Position set: {0}', self._tr(self.ax_fil_state)), 2)
 
     def _pos_sensors(self):
         if self.toolhead_sensor:
@@ -1948,19 +1971,18 @@ class Panel(base.Panel):
 
     def _pos_unload(self):
         if self._printing():
-            self._screen.show_popup_message("Not while printing.", 2)
+            self._screen.show_popup_message(self._tr('Not while printing.'), 2)
             return
-        self._confirm("Unload everything?", "Pulls whatever is in the path back to the ACE.", [],
-                      [("Unload", "ax-red", lambda: (self._send_gcode("ACE_SMART_UNLOAD"),
-                                                     self._screen.show_popup_message("Unloading...", 2),
+        self._confirm(self._tr('Unload everything?'), self._tr('Pulls whatever is in the path back to the ACE.'), [],
+                      [(self._tr('Unload'), "ax-red", lambda: (self._send_gcode("ACE_SMART_UNLOAD"),
+                                                     self._screen.show_popup_message(self._tr('Unloading...'), 2),
                                                      self._show("status")))], cancel_to="position")
 
     # -------------------------------------------------------------- firmware
     def _build_firmware(self):
         page = self._page()
-        page.pack_start(self._lbl("ACE2 firmware update", "ax-h1"), False, False, 0)
-        page.pack_start(self._lbl("Choose the firmware file in your config folder. "
-                                  "Do not turn the printer off while it flashes.", "ax-m", wrap=True),
+        page.pack_start(self._lbl(self._tr('ACE2 firmware update'), "ax-h1"), False, False, 0)
+        page.pack_start(self._lbl(self._tr('Choose the firmware file in your config folder. Do not turn the printer off while it flashes.'), "ax-m", wrap=True),
                         False, False, 0)
         self.ax_fw_files = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         page.pack_start(self.ax_fw_files, False, False, 0)
@@ -1977,20 +1999,20 @@ class Panel(base.Panel):
             for nm in names:
                 self.ax_fw_files.pack_start(self._btn(nm, lambda nm=nm: self._fw_confirm(nm)), False, False, 0)
             if not names:
-                self.ax_fw_files.pack_start(self._lbl("No .bin files found.", "ax-m"), False, False, 0)
+                self.ax_fw_files.pack_start(self._lbl(self._tr('No .bin files found.'), "ax-m"), False, False, 0)
             self.ax_fw_files.show_all()
         self._http("/server/files/list?root=config", got)
 
     def _fw_confirm(self, nm):
         if self._printing():
-            self._screen.show_popup_message("Not while printing.", 2)
+            self._screen.show_popup_message(self._tr('Not while printing.'), 2)
             return
         iid = self.current_instance
-        self._confirm(f"Flash ACE {iid}?", nm, [],
-                      [("Flash", "ax-red", lambda: (
+        self._confirm(self._tr('Flash ACE {0}?', iid), nm, [],
+                      [(self._tr('Flash'), "ax-red", lambda: (
                           self._send_gcode(f"ACE_FIRMWARE_UPDATE INSTANCE={iid} FILE={nm}"),
-                          self._screen.show_popup_message("Flashing...", 3), self._show("status")))],
-                      "Do not turn the printer off while it flashes.", cancel_to="firmware")
+                          self._screen.show_popup_message(self._tr('Flashing...'), 3), self._show("status")))],
+                      self._tr('Do not turn the printer off while it flashes.'), cancel_to="firmware")
 
     # ---------------------------------------------------------- extra polling
     def _ax_start_poll(self):

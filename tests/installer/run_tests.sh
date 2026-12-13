@@ -24,6 +24,9 @@ new_home() { # name -> path of a fake home with Klipper and a printer.cfg
 }
 
 inst() { # home answers [args...]  -> output in $OUT, exit code in $RC
+    inst_lang "$1" "$2" --lang en "${@:3}"
+}
+inst_lang() {
     local h="$1" answers="$2"; shift 2
     OUT="$(printf '%b' "$answers" | ACE_INSTALL_HOME="$h" ACE_INSTALLER_TEST=1 bash "$REPO/installer.sh" "$@" 2>&1)"; RC=$?
 }
@@ -54,7 +57,7 @@ check "force_move is above the SAVE_CONFIG block"    test "$(grep -n '^\[force_m
 check "nothing but #*# lines below SAVE_CONFIG"      test -z "$(sed -n '/SAVE_CONFIG/,$p' "$C/printer.cfg" | grep -v '^#\*#' | grep -v '^$')"
 check "saved block still ends with heater_bed value" test "$(tail -1 "$C/printer.cfg")" = "#*# control = pid"
 printf '[force_move]\nenable_force_move: True\n' >> "$C/printer.cfg"
-check "validator catches lines below SAVE_CONFIG"    bash -c '! python3 -I "$0/tools/validate_config.py" "$1/printer.cfg" >/dev/null' "$REPO" "$C"
+check "validator catches lines below SAVE_CONFIG"    bash -c '! python3 -I "$0/tools/validate_config.py" --lang en "$1/printer.cfg" >/dev/null' "$REPO" "$C"
 head -n -2 "$C/printer.cfg" > "$C/p.tmp" && mv "$C/p.tmp" "$C/printer.cfg"
 inst "$H" "" --check;  check "--check passes"        test "$RC" -eq 0
 
@@ -198,29 +201,119 @@ check "bundle created"                               test -n "$B"
 check "secret removed from the bundle"               test -z "$(tar -xzOf "$B" 2>/dev/null | grep SUPERSECRET123)"
 
 echo "16. One ACE temperature sensor per unit"
+sensor_layout() {
+    python3 -I - "$1" "$2" <<'PY'
+import configparser
+import sys
+from pathlib import Path
+
+path, count = Path(sys.argv[1]), int(sys.argv[2])
+cfg = configparser.RawConfigParser(strict=True, inline_comment_prefixes=('#', ';'))
+cfg.read(path, encoding="utf-8")
+assert cfg.getint("ace", "ace_count") == count
+for i in (1, 2, 3):
+    section = "temperature_sensor acepro_temp_%d" % i
+    assert (section in cfg) == (i <= count)
+    if i <= count:
+        assert cfg.get(section, "sensor_type") == "temperature_ace"
+        assert cfg.getint(section, "ace_instance") == i - 1
+        assert cfg.getint(section, "min_temp") == 0
+        assert cfg.getint(section, "max_temp") == 70
+PY
+}
+for lang in en zh-CN; do
 for n in 1 2 3; do
-    H="$(new_home t16_$n)"; C="$(cfg "$H")"
-    inst "$H" "1\n$n\nPA4\nn\nn\nn\ny\ny\nn\nn\ny\n"
+    H="$(new_home "t16_${lang}_$n")"; C="$(cfg "$H")"
+    settings="$C/acepro_setting.cfg"
+    inst_lang "$H" "1\n$n\nPA4\nn\nn\nn\ny\ny\nn\nn\ny\n" --lang "$lang"
+    check "$lang/$n fresh install" test "$RC" -eq 0
     live="$(grep -c '^\[temperature_sensor acepro_temp_' "$C/acepro_setting.cfg")"
     check "$n unit(s): $n live temperature sensor(s)"  test "$live" -eq "$n"
     check "$n unit(s): validator passes"                python3 -I "$REPO/tools/validate_config.py" "$C/printer.cfg" --profile klipper
+    check "$lang/$n exact temperature layout" sensor_layout "$settings" "$n"
+    check "$lang/$n language" grep -q "^language: $lang" "$settings"
+    cp "$settings" "$H/fresh"
+    # Simulate v1.1.2, which shipped units 2 and 3 commented out in all cases.
+    sed -i '/^AUTO_DISABLED_TEMPS=/d' "$C/acepro-install.conf"
+    sed -i '/^\[temperature_sensor acepro_temp_[23]\]/,/^max_temp:/s/^/#/' "$settings"
+    cp "$settings" "$H/legacy"
+    cp "$C/acepro-install.conf" "$H/answers"
+    inst_lang "$H" "" --update --auto
+    check "$lang/$n legacy automatic update" test "$RC" -eq 0
+    check "$lang/$n restored stock layout" sensor_layout "$settings" "$n"
+    check "$lang/$n preserves comments" cmp "$settings" "$H/fresh"
+    backup="$(ls -d "$H"/acepro-backup/* | sort | tail -1)"
+    inst_lang "$H" "" --update --auto
+    check "$lang/$n repeated update" test "$RC" -eq 0
+    check "$lang/$n idempotent settings" cmp "$settings" "$H/fresh"
+    inst_lang "$H" "y\n" --undo "$backup"
+    check "$lang/$n undo update" test "$RC" -eq 0
+    check "$lang/$n undo restores exact sensor file" cmp "$settings" "$H/legacy"
+    check "$lang/$n undo restores exact installer answers" cmp "$C/acepro-install.conf" "$H/answers"
 done
+done
+
+echo "16b. Count changes, custom settings and opt-outs"
+H="$(new_home t16_custom)"; C="$(cfg "$H")"; settings="$C/acepro_setting.cfg"
+inst_lang "$H" "$A_KLIPPER"
+sed -i '/^\[temperature_sensor acepro_temp_2\]/,/^max_temp:/s/^max_temp:.*/\n# max_temp: 55\nmax_temp: 69  # 保留此值\n\nsmooth_time: 1.5/' "$settings"
+sed -i 's/^ace_count: .*/ace_count: 1/' "$settings"
+inst_lang "$H" "" --update --auto
+check "2 to 1 removes extra live sensor" sensor_layout "$settings" 1
+check "preserves disconnected unit settings" grep -q '^#max_temp: 69  # 保留此值' "$settings"
+sed -i 's/^ace_count: .*/ace_count: 3/' "$settings"
+inst_lang "$H" "" --update --auto --lang en
+check "1 to 3 activates both sensors" test "$(grep -c '^\[temperature_sensor acepro_temp_' "$settings")" -eq 3
+check "restores custom threshold on reconnect" grep -q '^max_temp: 69  # 保留此值' "$settings"
+check "restores custom parameter on reconnect" grep -q '^smooth_time: 1.5' "$settings"
+check "disabled option remains a comment" grep -q '^# max_temp: 55' "$settings"
+check "no stray option activated" test "$(grep -c '^max_temp:' "$settings")" -eq 3
+sed -i '/^\[temperature_sensor acepro_temp_3\]/,/^max_temp:/s/^/#/' "$settings"
+inst_lang "$H" "" --update --auto --lang zh-CN
+check "custom live settings survive language update" grep -q '^max_temp: 69  # 保留此值' "$settings"
+check "manual opt-out survives update" grep -q '^#\[temperature_sensor acepro_temp_3\]' "$settings"
+check "no duplicate active section" test "$(grep -c '^\[temperature_sensor acepro_temp_2\]' "$settings")" -eq 1
+
+echo "16c. Translated temperature fingerprints and missing legacy sections"
+H="$(new_home t16_translate)"; C="$(cfg "$H")"; settings="$C/acepro_setting.cfg"
+inst "$H" "$A_KLIPPER"
+sed -i -e '/^ace_instance: 1$/a# no change' -e 's/^ace_count: .*/ace_count: 1/' "$settings"
+inst_lang "$H" "" --update --auto --lang zh-CN
+check "disable and switch to Chinese" test "$RC" -eq 0
+check "managed comment translated" grep -q '^## 无变化$' "$settings"
+cp "$settings" "$H/disabled"
+cp "$C/acepro-install.conf" "$H/disabled-answers"
+inst_lang "$H" "" --update --auto
+check "repeat keeps translated signatures" cmp "$C/acepro-install.conf" "$H/disabled-answers"
+check "repeat keeps translated settings" cmp "$settings" "$H/disabled"
+sed -i 's/^ace_count: .*/ace_count: 2/' "$settings"
+inst_lang "$H" "" --update --auto --lang en
+check "reconnect with English restores second sensor" sensor_layout "$settings" 2
+check "restored comment in English" grep -q '^# no change$' "$settings"
+sed -i '/^AUTO_DISABLED_TEMPS=/d' "$C/acepro-install.conf"
+sed -i -e 's/^ace_count: .*/ace_count: 3/' \
+    -e '/^\[temperature_sensor acepro_temp_2\]/,/^max_temp:/s/^/  #/' \
+    -e '/^#\[temperature_sensor acepro_temp_3\]/,$d' "$settings"
+inst_lang "$H" "" --update --auto --lang zh-CN
+check "legacy opt-outs update successfully" test "$RC" -eq 0
+check "legacy indented opt-out preserved" grep -q '^  #\[temperature_sensor acepro_temp_2\]' "$settings"
+check "legacy deleted section stays absent" test "$(grep -c 'temperature_sensor acepro_temp_3' "$settings")" -eq 0
 
 echo "17. Refuses to run while printing"
 H="$(new_home t17)"
-OUT="$(printf '%b' "$A_KLIPPER" | ACE_PRINT_STATE=printing ACE_INSTALL_HOME="$H" ACE_INSTALLER_TEST=1 bash "$REPO/installer.sh" 2>&1)"; RC=$?
+OUT="$(printf '%b' "$A_KLIPPER" | ACE_PRINT_STATE=printing ACE_INSTALL_HOME="$H" ACE_INSTALLER_TEST=1 bash "$REPO/installer.sh" --lang en 2>&1)"; RC=$?
 check "exits with an error"                          test "$RC" -ne 0
 check "says a print is running"                      grep -q "print is printing" <<<"$OUT"
 check "changed nothing"                              test ! -e "$(cfg "$H")/acepro.cfg"
-OUT="$(ACE_PRINT_STATE=paused ACE_INSTALL_HOME="$H" ACE_INSTALLER_TEST=1 bash "$REPO/installer.sh" --check 2>&1)"
+OUT="$(ACE_PRINT_STATE=paused ACE_INSTALL_HOME="$H" ACE_INSTALLER_TEST=1 bash "$REPO/installer.sh" --lang en --check 2>&1)"
 check "--check still works while printing"           bash -c '! grep -q "a print is" <<<"$0"' "$OUT"
 
 echo "18. ACE USB warning"
 H="$(new_home t18)"
-OUT="$(printf '%b' "$A_KLIPPER" | ACE_USB_LIST="nothing here" ACE_INSTALL_HOME="$H" ACE_INSTALLER_TEST=1 bash "$REPO/installer.sh" 2>&1)"; RC=$?
+OUT="$(printf '%b' "$A_KLIPPER" | ACE_USB_LIST="nothing here" ACE_INSTALL_HOME="$H" ACE_INSTALLER_TEST=1 bash "$REPO/installer.sh" --lang en 2>&1)"; RC=$?
 check "warns but still installs"                     bash -c 'test "$0" -eq 0 && grep -q "do not see an ACE" <<<"$1"' "$RC" "$OUT"
 H="$(new_home t18b)"
-OUT="$(printf '%b' "$A_KLIPPER" | ACE_USB_LIST="Bus 001 Device 004: ID 28e9:018a ACE" ACE_INSTALL_HOME="$H" ACE_INSTALLER_TEST=1 bash "$REPO/installer.sh" 2>&1)"
+OUT="$(printf '%b' "$A_KLIPPER" | ACE_USB_LIST="Bus 001 Device 004: ID 28e9:018a ACE" ACE_INSTALL_HOME="$H" ACE_INSTALLER_TEST=1 bash "$REPO/installer.sh" --lang en 2>&1)"
 check "no warning when found"                        bash -c '! grep -q "do not see an ACE" <<<"$0"' "$OUT"
 
 echo "19. Folder layouts"
@@ -231,7 +324,7 @@ check "multi-instance: second printer chosen"        test -f "$H/printer_2_data/
 check "multi-instance: first printer untouched"      test ! -e "$H/printer_1_data/config/acepro.cfg"
 H="$ROOT/t19k"; K="$ROOT/t19k_usr"; mkdir -p "$H" "$K/klipper/klippy/extras" "$K/printer_data/config"
 printf '[stepper_x]\nstep_pin: PB13\n' > "$K/printer_data/config/printer.cfg"
-OUT="$(printf '%b' "$A_KLIPPER" | ACE_K1_ROOT="$K" ACE_INSTALL_HOME="$H" ACE_INSTALLER_TEST=1 bash "$REPO/installer.sh" 2>&1)"; RC=$?
+OUT="$(printf '%b' "$A_KLIPPER" | ACE_K1_ROOT="$K" ACE_INSTALL_HOME="$H" ACE_INSTALLER_TEST=1 bash "$REPO/installer.sh" --lang en 2>&1)"; RC=$?
 check "K1 native: installed"                         test -f "$K/printer_data/config/acepro.cfg"
 check "K1 native: marked experimental"               grep -q "experimental" <<<"$OUT"
 
@@ -240,10 +333,10 @@ H="$(new_home t20)"; C="$(cfg "$H")"
 printf '[output_pin foo]\npin: virtual_pin:foo\n' > "$C/early.cfg"
 printf '[include early.cfg]\n' | cat - "$C/printer.cfg" > "$C/p.new" && mv "$C/p.new" "$C/printer.cfg"
 printf '[virtual_pins]\n' > "$ROOT/vp_ok.cfg"
-check "validator flags it"                           bash -c 'python3 -I "$0/tools/validate_config.py" "$1/printer.cfg" | grep -q "before \[virtual_pins\]"' "$REPO" "$C"
+check "validator flags it"                           bash -c 'python3 -I "$0/tools/validate_config.py" --lang en "$1/printer.cfg" | grep -q "before \[virtual_pins\]"' "$REPO" "$C"
 # The installer puts acepro.cfg (which loads [virtual_pins]) first, so the fresh install fixes it by itself:
 inst "$H" "$A_KLIPPER"
-check "after install the order is fine"              bash -c '! python3 -I "$0/tools/validate_config.py" "$1/printer.cfg" | grep -q "before \[virtual_pins\]"' "$REPO" "$C"
+check "after install the order is fine"              bash -c '! python3 -I "$0/tools/validate_config.py" --lang en "$1/printer.cfg" | grep -q "before \[virtual_pins\]"' "$REPO" "$C"
 
 echo "21. Uninstall (Klipper) and undo"
 H="$(new_home t21)"; C="$(cfg "$H")"
@@ -350,15 +443,15 @@ cp "$ROOT/db26.json" "$ROOT/db26.orig"
 python3 "$REPO/tests/installer/fake_moonraker.py" "$ROOT/db26.json" "$ROOT/port26" & FAKE=$!
 for i in 1 2 3 4 5 6 7 8 9 10; do [ -s "$ROOT/port26" ] && break; sleep 0.3; done
 MURL="http://127.0.0.1:$(cat "$ROOT/port26")"
-OUT="$(printf '%b' "$A_KLIPPER" | ACE_MOONRAKER_URL="$MURL" ACE_INSTALL_HOME="$H" ACE_INSTALLER_TEST=1 bash "$REPO/installer.sh" 2>&1)"; RC=$?
+OUT="$(printf '%b' "$A_KLIPPER" | ACE_MOONRAKER_URL="$MURL" ACE_INSTALL_HOME="$H" ACE_INSTALLER_TEST=1 bash "$REPO/installer.sh" --lang en 2>&1)"; RC=$?
 check "installer finished"                           test "$RC" -eq 0
 check "category created"                             grep -q '"ACEPRO MACRO"' "$ROOT/db26.json"
 check "CUT_TIP is in it, pink"                       python3 -c "import json,sys; d=json.load(open(sys.argv[1])); c=[x['id'] for x in d['categories'] if x['name']=='ACEPRO MACRO'][0]; m={x['name']:x for x in d['stored']}; sys.exit(0 if m['CUT_TIP']['categoryId']==c and m['CUT_TIP']['color']=='#ff00aa' else 1)" "$ROOT/db26.json"
 check "underscore macros not added"                  bash -c '! grep -q "\"_ACE_VARS\"" "$0"' "$ROOT/db26.json"
 check "your categorised macro untouched"             grep -q '"categoryId": *"c1"' "$ROOT/db26.json"
-OUT="$(printf 'y\n' | ACE_MOONRAKER_URL="$MURL" ACE_INSTALL_HOME="$H" ACE_INSTALLER_TEST=1 bash "$REPO/installer.sh" --uninstall 2>&1)"
+OUT="$(printf 'y\n' | ACE_MOONRAKER_URL="$MURL" ACE_INSTALL_HOME="$H" ACE_INSTALLER_TEST=1 bash "$REPO/installer.sh" --lang en --uninstall 2>&1)"
 check "uninstall removes the category"               bash -c '! grep -q "ACEPRO MACRO" "$0"' "$ROOT/db26.json"
-OUT="$(printf 'y\n' | ACE_MOONRAKER_URL="$MURL" ACE_INSTALL_HOME="$H" ACE_INSTALLER_TEST=1 bash "$REPO/installer.sh" --undo 2>&1)"
+OUT="$(printf 'y\n' | ACE_MOONRAKER_URL="$MURL" ACE_INSTALL_HOME="$H" ACE_INSTALLER_TEST=1 bash "$REPO/installer.sh" --lang en --undo 2>&1)"
 check "undo puts the category back"                  grep -q '"ACEPRO MACRO"' "$ROOT/db26.json"
 kill $FAKE 2>/dev/null; wait $FAKE 2>/dev/null
 H="$(new_home t26b)"
@@ -374,11 +467,11 @@ check "installer finished"                           test "$RC" -eq 0
 check "no second [force_move] in printer.cfg"        test -z "$(grep '^\[force_move\]' "$C/printer.cfg")"
 echo "15. Validator: inline comments inside a template are not errors"
 printf '[gcode_macro T]\ngcode:\n  {%% set a = 1 if x == ""   # why\n        else 2 %%}\n  M117 {a}\n' > "$ROOT/t15.cfg"
-check "no template error"                            bash -c 'python3 -I "$0/tools/validate_config.py" "$1" --profile klipper | grep -q "template error" && exit 1 || exit 0' "$REPO" "$ROOT/t15.cfg"
+check "no template error"                            bash -c 'python3 -I "$0/tools/validate_config.py" --lang en "$1" --profile klipper | grep -q "template error" && exit 1 || exit 0' "$REPO" "$ROOT/t15.cfg"
 
 echo "16. Validator: a broken symlink include is an error, not a crash"
 mkdir -p "$ROOT/t16"; printf '[include broken.cfg]\n' > "$ROOT/t16/printer.cfg"; ln -sf /nonexistent/x "$ROOT/t16/broken.cfg"
-check "reports it as an error, no traceback"         bash -c 'out="$(python3 -I "$0/tools/validate_config.py" "$1" 2>&1)"; echo "$out" | grep -q "cannot be read" && ! echo "$out" | grep -q Traceback' "$REPO" "$ROOT/t16/printer.cfg"
+check "reports it as an error, no traceback"         bash -c 'out="$(python3 -I "$0/tools/validate_config.py" --lang en "$1" 2>&1)"; echo "$out" | grep -q "cannot be read" && ! echo "$out" | grep -q Traceback' "$REPO" "$ROOT/t16/printer.cfg"
 
 echo "17. Resume: the retract after the wipe is there, the old pre-wipe variable is gone"
 check "resume retracts after the wipe (hook)"        bash -c 'sed -n "/gcode_macro _ACE_ON_RESUME/,\$p" "$0/config/acepro_printer_macros.cfg" | grep -q "G1 E-{post_wipe_retract + unretract}"' "$REPO"
@@ -431,6 +524,46 @@ check "UNMAP_SKU macro exists"                       grep -q '^\[gcode_macro UNM
 check "SKU table comes from variables.cfg"           grep -q 'sv.sku_map|default' "$REPO/config/spoolman_logic.cfg"
 check "no hard-coded SKU table in the macro"         bash -c '! grep -q "set sku_map = {.HPL" "$0/config/spoolman_logic.cfg"' "$REPO"
 check "no German left in spoolman_logic.cfg"         bash -c '! grep -qiE "wurde|fehler|gefunden|bitte|loesch|verkn|dynamisch|für " "$0/config/spoolman_logic.cfg"' "$REPO"
+
+echo "29. Language selection, persistence and legacy upgrades"
+H="$(new_home language)"; C="$(cfg "$H")"
+inst_lang "$H" "$A_KLIPPER"
+check "fresh install defaults to zh-CN" test "$RC" -eq 0
+check "Chinese setting saved" grep -q '^LANGUAGE="zh-CN"' "$C/acepro-install.conf"
+check "Chinese driver setting" grep -q '^language: zh-CN' "$C/acepro_setting.cfg"
+check "Chinese prompts keep command" grep -q '取消打印|INSERT_CANCEL_PRINT' "$C/acepro.cfg"
+check "servo comments localized" grep -q '舵机' "$C/acepro_servo.cfg"
+inst_lang "$H" "" --check
+check "check uses saved Chinese" grep -q '个错误' <<<"$OUT"
+mv "$C/acepro_printer_macros.cfg" "$ROOT/missing-printer-macros"
+inst_lang "$H" "" --repair
+check "repair restores Chinese macros" grep -q '恢复' "$C/acepro_printer_macros.cfg"
+inst_lang "$H" "" --doctor --dry-run
+check "Chinese doctor preview" grep -q '逐项\|查找' <<<"$OUT"
+sed -i 's/^VERSION=.*/VERSION="1.1.1"/' "$C/acepro-install.conf"
+inst_lang "$H" "" --update --auto
+check "Chinese unattended update" test "$RC" -eq 0
+check "Chinese update reads the localized changelog" grep -Fq 'v1.1.2 (OrcaSlicer 插件 0.7.2)' <<<"$OUT"
+check "Chinese survives unattended update" grep -q '^language: zh-CN' "$C/acepro_setting.cfg"
+inst_lang "$H" "" --update --auto --lang en
+check "switch to English" test "$RC" -eq 0
+check "English setting saved" grep -q '^LANGUAGE="en"' "$C/acepro-install.conf"
+check "English prompts restored" grep -q 'Cancel Print|INSERT_CANCEL_PRINT' "$C/acepro.cfg"
+inst_lang "$H" "" --update --auto --lang zh-CN
+check "switch to Chinese" grep -q '^language: zh-CN' "$C/acepro_setting.cfg"
+sed -i '/^LANGUAGE=/d' "$C/acepro-install.conf"
+sed -i '/^language:/d' "$C/acepro_setting.cfg"
+inst_lang "$H" "" --update --auto
+check "legacy update without a language record" test "$RC" -eq 0
+check "legacy language defaults to English" grep -q '^language: en' "$C/acepro_setting.cfg"
+inst_lang "$H" "" --lang invalid
+check "invalid language refused" test "$RC" -eq 64
+H="$(new_home zh_undo)"; C="$(cfg "$H")"
+inst_lang "$H" "$A_KLIPPER"
+inst_lang "$H" "y\n" --undo
+check "undo Chinese installation" test "$RC" -eq 0
+check "Chinese installer settings removed by undo" test ! -e "$C/acepro-install.conf"
+check "Chinese undo restores original config" test "$(head -1 "$C/printer.cfg")" = "[stepper_x]"
 
 echo "Passed: $PASS   Failed: $FAIL"
 [ "$FAIL" -eq 0 ]

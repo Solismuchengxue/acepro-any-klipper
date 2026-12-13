@@ -5,6 +5,7 @@
   ace_cfg_tool.py set      FILE SECTION KEY VALUE      change a "key: value" line (keeps the trailing comment)
   ace_cfg_tool.py comment  FILE SECTION [NOTE]         comment out a section (up to the next blank line)
   ace_cfg_tool.py carry    OLD NEW                     copy your values from OLD into NEW (NEW is rewritten)
+  ace_cfg_tool.py temps    NEW COUNT OLD AUTO [LANG]   stage ACE temperature sensors and optionally localize NEW (OLD = '-' for a fresh install)
   ace_cfg_tool.py servo    OLD                         print the [servo servo_wipe] block found in OLD
   ace_cfg_tool.py hooks    TEMPLATE TARGET OUT ENCODER [SKIP [SERVO]]  put the ACE lines at the TOP of each Simple AF hook macro
                                                        (TARGET = your file or '-'; ENCODER 1|0; SKIP = macros defined elsewhere)
@@ -17,9 +18,33 @@
 "Option lines" are the unindented "key: value" or "key = value" lines. Indented lines (macro code,
 multi-line values) are never read or changed by get/set/carry.
 """
+import hashlib
 import os
 import re
+import runpy
 import sys
+
+_HELP = """配置文件工具。可在子命令前加 --lang en。仅操作指定文件，缩进行不参与 get/set/carry。
+  get FILE SECTION KEY                 输出值（缺失返回 1）
+  set FILE SECTION KEY VALUE           修改值并保留行尾注释
+  comment FILE SECTION [NOTE]          注释指定段至下一空行
+  carry OLD NEW                        将原有设置复制到 NEW（重写 NEW）
+  temps NEW COUNT OLD AUTO [LANG]      暂存 ACE 温度传感器，可选 zh-CN 或 en 翻译 NEW（新装时 OLD 传 -）
+  servo OLD                            输出 [servo servo_wipe] 段
+  hooks TEMPLATE TARGET OUT ENCODER [SKIP [SERVO]]  将 ACE 行插入 Simple AF 钩子顶部
+                                       TARGET 可为 -，ENCODER 取 1 或 0，SKIP 指已在其他文件定义的宏
+  unhooks TEMPLATE TARGET OUT          移除钩子中的 ACE 行（无剩余内容输出 EMPTY）
+  rmsection FILE SECTION               删除指定段至下一空行或段
+  diffvals OLD NEW                     列出 carry 会复制的值
+  hooknames TEMPLATE                   列出钩子宏
+  hookcmds TEMPLATE NAME               列出指定钩子中的 ACE 命令
+"""
+_LANG = os.environ.get("ACE_LANG", "zh-CN")
+
+
+def tr(en, zh):
+    return zh if _LANG == "zh-CN" and zh else en
+
 
 HEADER = re.compile(r"^\[(.+?)\]\s*(?:[#;].*)?$")
 OPTION = re.compile(r"^([A-Za-z_][^:=\s]*)(\s*[:=]\s*)(.*?)((?:\s+[#;].*)?)$")
@@ -73,7 +98,7 @@ def cmd_set(f, section, key, value):
     lines = read(f)
     i = find(lines, section, key)
     if i is None:
-        sys.stderr.write("not found: [%s] %s in %s\n" % (section, key, f))
+        sys.stderr.write(tr("not found: [%s] %s in %s\n", "找不到 [%s] %s，文件 %s\n") % (section, key, f))
         return 2
     m = OPTION.match(lines[i])
     comment = m.group(4)
@@ -91,7 +116,7 @@ def cmd_comment(f, section, note=""):
             start = i
             break
     if start is None:
-        sys.stderr.write("section not found: [%s] in %s\n" % (section, f))
+        sys.stderr.write(tr("section not found: [%s] in %s\n", "找不到配置段 [%s]，文件 %s\n") % (section, f))
         return 2
     end = start
     while end < len(lines) and lines[end].strip() != "" and not (end > start and lines[end][:1] == "["):
@@ -117,6 +142,96 @@ def cmd_carry(old, new):
                 carried += 1
     write(new, n)
     print(carried)
+    return 0
+
+
+TEMP_HEADER = re.compile(r"^\s*(?:[;#]+\s*)?\[temperature_sensor\s+acepro_temp_([123])\]\s*(?:[#;].*)?$")
+
+
+def temp_blocks(lines):
+    """Locate the three bundled temperature sections, including disabled ones."""
+    result = {}
+    for start, line in enumerate(lines):
+        header = TEMP_HEADER.match(line)
+        if not header:
+            continue
+        number = header.group(1)
+        if number in result:
+            raise ValueError(tr("Duplicate ACE temperature section: ", "ACE 温度配置段重复：") + number)
+        end = start + 1
+        # Blank lines can separate options within a Klipper section. Stop at
+        # the next real or commented header, retaining everything through the
+        # last option but not the next section's introductory comments.
+        for i in range(start + 1, len(lines)):
+            body = lines[i].lstrip("#; \t")
+            if HEADER.match(body):
+                break
+            if OPTION.match(body):
+                end = i + 1
+        result[number] = (start, end)
+    return result
+
+
+def temp_signature(block):
+    # A user may edit a disabled sensor while it is disconnected. Never
+    # uncomment the edited text as if it were still our generated block.
+    return hashlib.sha256("\n".join(block).encode("utf-8", "surrogateescape")).hexdigest()
+
+
+def cmd_temps(new, count, old, managed, language=None):
+    """Preserve existing sensor sections, including custom limits and options.
+
+    Pre-fix installs had the exact, disabled stock blocks even for units in use.
+    After migration, only re-enable blocks the installer itself disabled.
+    """
+    count = count.strip()
+    if not count.isdigit() or int(count) < 1:
+        raise ValueError(tr("Invalid ace_count: ", "无效的 ace_count：") + count)
+    if language not in (None, "en", "zh-CN"):
+        raise ValueError(tr("Invalid language: ", "无效的语言：") + language)
+    lines = read(new)
+    previous = read(old) if old != "-" else []
+    existing = temp_blocks(previous)
+    template = temp_blocks(lines)
+    if set(template) != {"1", "2", "3"}:
+        raise ValueError(tr("Incomplete ACE temperature template", "ACE 温度配置模板不完整"))
+    disabled = []
+    for number in sorted(template, key=template.get, reverse=True):
+        start, end = template[number]
+        stock = lines[start:end]
+        block = stock
+        if number in existing:
+            a, b = existing[number]
+            block = previous[a:b]
+        elif old != "-":
+            # A previously installed section has since been removed by hand.
+            lines[start:end] = []
+            continue
+
+        if not block[0].lstrip().startswith("["):
+            legacy_default = managed == "legacy" and block == stock
+            if not legacy_default and temp_signature(block) not in managed.split(","):
+                lines[start:end] = block
+                continue
+            # Undo only the leading '#' added by this installer or the template.
+            block = [line[1:] if line.startswith("#") else line for line in block]
+        if int(number) > int(count):
+            block = ["#" + line if line else "" for line in block]
+            disabled.append(number)
+        lines[start:end] = block
+    # Check previous fingerprints against the exact prior text above. Sign only
+    # the rendered text below: a language switch may translate known comments.
+    if language:
+        helper = os.path.join(os.path.dirname(os.path.abspath(__file__)), "localize_config.py")
+        localize = runpy.run_path(helper)
+        lines = localize["render"](
+            "\n".join(lines), language, localize["catalog"]("messages", language),
+            localize["catalog"]("comments", language)
+        ).split("\n")
+    final = temp_blocks(lines)
+    signatures = [temp_signature(lines[slice(*final[number])]) for number in disabled]
+    write(new, lines)
+    print(",".join(sorted(signatures)) or "none")
     return 0
 
 
@@ -246,7 +361,7 @@ def cmd_hooks(template, target, out, encoder, skip="", servo="1"):
 
     for name, items in macros:
         if name in skipped:
-            report.append("SKIPPED %s (defined in another file)" % name)
+            report.append(tr("SKIPPED %s (defined in another file)", "已跳过 %s（在其他文件中定义）") % name)
             continue
         found = find_macro(name)
         if found is None:
@@ -260,7 +375,7 @@ def cmd_hooks(template, target, out, encoder, skip="", servo="1"):
             for i in use:
                 lines.extend(_render(i, "    "))
             lines.append("")
-            report.append("ADDED %s" % name)
+            report.append(tr("ADDED %s", "已添加 %s") % name)
             continue
         start, end = found
         gi = None
@@ -269,7 +384,7 @@ def cmd_hooks(template, target, out, encoder, skip="", servo="1"):
                 gi = k
                 break
         if gi is None:
-            report.append("SKIPPED %s (its gcode: line is not on its own)" % name)
+            report.append(tr("SKIPPED %s (its gcode: line is not on its own)", "已跳过 %s（gcode: 没有独占一行）") % name)
             continue
         body = lines[gi + 1:end]
         indent = _indent_of(body)
@@ -314,12 +429,12 @@ def cmd_hooks(template, target, out, encoder, skip="", servo="1"):
         lines[gi + 1:end] = top + body
         bits = []
         if added:
-            bits.append("added " + ", ".join(added))
+            bits.append(tr("added ", "已添加 ") + ", ".join(added))
         if moved:
-            bits.append("moved to top " + ", ".join(moved))
+            bits.append(tr("moved to top ", "已移至顶部 ") + ", ".join(moved))
         if removed:
-            bits.append("removed " + ", ".join(removed))
-        report.append("UPDATED %s: %s" % (name, "; ".join(bits)))
+            bits.append(tr("removed ", "已移除 ") + ", ".join(removed))
+        report.append(tr("UPDATED %s: %s", "已更新 %s：%s") % (name, "; ".join(bits)))
     if not exists:
         text = "\n".join(lines).rstrip("\n") + "\n"
     else:
@@ -376,9 +491,9 @@ def cmd_unhooks(template, target, out):
         code = [l for l in kept if l.strip() and l.strip()[0] not in "#;" and not re.match(r"^gcode\s*:", l)]
         mine = sum(1 for l in code if _code_text(l) not in template_text)
         if not code:
-            removed.append("%s: (empty, removed)" % m.group(1))
+            removed.append(tr("%s: (empty, removed)", "%s: （为空，已移除）") % m.group(1))
         elif mine == 0 and removed_here(removed, m.group(1)):
-            removed.append("%s: (only lines from the ACE template were left, removed)" % m.group(1))
+            removed.append(tr("%s: (only lines from the ACE template were left, removed)", "%s: （仅剩 ACE 模板行，已移除）") % m.group(1))
         else:
             res.extend([block[0]] + kept)
             user_lines += mine
@@ -438,8 +553,18 @@ def cmd_hookcmds(template, name):
 
 
 def main(argv):
+    global _LANG
+    if argv[1:2] == ["--lang"]:
+        if len(argv) < 3 or argv[2] not in ("zh-CN", "en"):
+            sys.stderr.write("--lang zh-CN | en\n")
+            return 64
+        _LANG = argv[2]
+        argv = argv[:1] + argv[3:]
+    if argv[1:2] in (["--help"], ["-h"]):
+        print(tr(__doc__, _HELP))
+        return 0
     if len(argv) < 2:
-        sys.stderr.write(__doc__)
+        sys.stderr.write(tr(__doc__, _HELP))
         return 64
     c, a = argv[1], argv[2:]
     try:
@@ -451,6 +576,8 @@ def main(argv):
             return cmd_comment(*a)
         if c == "carry" and len(a) == 2:
             return cmd_carry(*a)
+        if c == "temps" and len(a) in (4, 5):
+            return cmd_temps(*a)
         if c == "servo" and len(a) == 1:
             return cmd_servo(*a)
         if c == "hooks" and len(a) in (4, 5, 6):
@@ -465,10 +592,10 @@ def main(argv):
             return cmd_hooknames(*a)
         if c == "hookcmds" and len(a) == 2:
             return cmd_hookcmds(*a)
-    except OSError as exc:
+    except (OSError, ValueError) as exc:
         sys.stderr.write("%s\n" % exc)
         return 66
-    sys.stderr.write(__doc__)
+    sys.stderr.write(tr(__doc__, _HELP))
     return 64
 
 

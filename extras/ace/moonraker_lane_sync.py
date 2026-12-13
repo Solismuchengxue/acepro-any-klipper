@@ -5,6 +5,7 @@ This module writes ACE slot inventory into Moonraker's database namespace,
 using the structure expected by OrcaSlicer's MoonrakerPrinterAgent.
 """
 
+from .i18n import tr
 import json
 import logging
 import threading
@@ -183,7 +184,7 @@ class MoonrakerLaneSyncAdapter:
                 self._delete_item(key)
                 existing.pop(key, None)
             if invalid_keys:
-                msg = f"ACE: Removed invalid Moonraker lane keys: {', '.join(invalid_keys)}"
+                msg = tr('ACE: Removed invalid Moonraker lane keys: {0}', f"{', '.join(invalid_keys)}")
                 logging.warning(msg)
                 try:
                     self.gcode.respond_info(msg)
@@ -208,7 +209,7 @@ class MoonrakerLaneSyncAdapter:
                 self._warned_unavailable = True
                 try:
                     self.gcode.respond_info(
-                        f"ACE: Moonraker lane sync unavailable ({e})"
+                        tr('ACE: Moonraker lane sync unavailable ({0})', e)
                     )
                 except Exception:
                     pass

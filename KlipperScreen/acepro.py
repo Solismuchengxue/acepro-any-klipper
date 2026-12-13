@@ -1,6 +1,8 @@
 import logging
 import json
 import time
+import locale
+from pathlib import Path
 
 import gi
 gi.require_version("Gtk", "3.0")
@@ -21,7 +23,41 @@ WIDE_UTILITIES_MIN_WIDTH = 544
 RESP_FORCE_UNLOAD = 100
 
 
+def _load_messages(screen):
+    """Follow KlipperScreen's language, resolving the installed panel symlink."""
+    config = getattr(screen, "_config", None)
+    language = getattr(config, "lang", None) or getattr(screen, "lang", None)
+    # KlipperScreen stores a gettext translation, not the configured locale
+    # string. Its catalog also reflects the host's system language selection.
+    if hasattr(language, "info"):
+        language = language.info().get("language")
+    if (not language or not isinstance(language, str)) and hasattr(config, "get_main_config"):
+        language = config.get_main_config().get("language")
+    if not language or language in ("system", "system_lang"):
+        language = locale.getlocale()[0]
+    if str(language).lower().replace("_", "-").split(".")[0] not in ("zh", "zh-cn", "zh-hans", "zh-hans-cn"):
+        return {}
+    try:
+        path = Path(__file__).resolve().with_name("acepro_zh_cn.json")
+        messages = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(messages, dict):
+            return messages
+    except (OSError, ValueError):
+        logging.warning("ACE: Cannot load Chinese panel translation", exc_info=True)
+    return {}
+
+
 class Panel(ScreenPanel):
+    def _tr(self, text, *args):
+        translated = self._ace_messages.get(text)
+        if translated and isinstance(translated, str):
+            try:
+                return translated.format(*args) if args else translated
+            except (IndexError, KeyError, ValueError):
+                pass
+        return text.format(*args) if args else text
+
+
     FILAMENT_TEMP_DEFAULTS = {
         "PLA": 200,
         "PETG": 235,
@@ -47,6 +83,7 @@ class Panel(ScreenPanel):
 
     def __init__(self, screen, title):
         super().__init__(screen, title)
+        self._ace_messages = _load_messages(screen)
 
         # Detect ACE instances
         self.ace_instances = self._detect_ace_instances()
@@ -228,18 +265,18 @@ class Panel(ScreenPanel):
             if state is None:
                 any_unknown = True
             elif state != "connected":
-                first_issue = first_issue or f"ACE[{instance_id}]: {state}"
+                first_issue = first_issue or f"ACE[{instance_id}]: {self._tr(state)}"
         if first_issue is not None:
             self.conn_status_label.set_markup(
                 f'<span foreground="orange"><b>{first_issue}</b></span>'
             )
         elif any_unknown:
             self.conn_status_label.set_markup(
-                '<span foreground="gray">Checking...</span>'
+                self._tr('<span foreground="gray">Checking...</span>')
             )
         else:
             self.conn_status_label.set_markup(
-                '<span foreground="green"><b>Connection: OK</b></span>'
+                self._tr('<span foreground="green"><b>Connection: OK</b></span>')
             )
 
     def _detect_ace_instances(self):
@@ -312,7 +349,7 @@ class Panel(ScreenPanel):
         except Exception as e:
             logging.error(f"ACE: Error sending gcode '{gcode_command}': {e}", exc_info=True)
             self._screen.show_popup_message(
-                "Connection error. Check Klipper status."
+                self._tr('Connection error. Check Klipper status.')
             )
             return False
 
@@ -509,8 +546,8 @@ class Panel(ScreenPanel):
                             self.endless_spool_switch.set_active(endless_enabled)
                             self.endless_spool_switch.handler_unblock_by_func(self.on_endless_spool_toggled)
                             self.endless_spool_status.set_markup(
-                                '<span foreground="green"><b>On</b></span>' if endless_enabled
-                                else '<span foreground="gray">Off</span>'
+                                self._tr('<span foreground="green"><b>On</b></span>') if endless_enabled
+                                else self._tr('<span foreground="gray">Off</span>')
                             )
                             self.endless_spool_enabled = endless_enabled
                             self._update_match_mode_sensitivity()
@@ -537,8 +574,8 @@ class Panel(ScreenPanel):
                                 self.ace_pro_switch.set_active(ace_pro_enabled)
                                 self.ace_pro_switch.handler_unblock_by_func(self.on_ace_pro_toggled)
                                 self.ace_pro_status.set_markup(
-                                    '<span foreground="green"><b>On</b></span>' if ace_pro_enabled
-                                    else '<span foreground="red">Off</span>'
+                                    self._tr('<span foreground="green"><b>On</b></span>') if ace_pro_enabled
+                                    else self._tr('<span foreground="red">Off</span>')
                                 )
                             except Exception:
                                 pass
@@ -597,14 +634,14 @@ class Panel(ScreenPanel):
                             hours = remain_time // 3600
                             minutes = (remain_time % 3600) // 60
                             time_str = f"{hours}h {minutes}m" if hours > 0 else f"{minutes}m"
-                            controls['status_label'].set_markup(f'<span foreground="green"><b>DRYING ({time_str})</b></span>')
+                            controls['status_label'].set_markup(self._tr('<span foreground="green"><b>DRYING ({0})</b></span>', time_str))
                         elif dryer_state == "stop":
-                            controls['status_label'].set_markup('<span foreground="gray"><b>STOPPED</b></span>')
+                            controls['status_label'].set_markup(self._tr('<span foreground="gray"><b>STOPPED</b></span>'))
                         else:
                             controls['status_label'].set_markup(f'<span foreground="red"><b>{dryer_state.upper()}</b></span>')
 
-                        controls['target_label'].set_text(f"Target: {target_temp}°C")
-                        controls['current_label'].set_text(f"Current: {current_temp}°C")
+                        controls['target_label'].set_text(self._tr('Target: {0}°C', target_temp))
+                        controls['current_label'].set_text(self._tr('Current: {0}°C', current_temp))
         except Exception as e:
             logging.error(f"ACE: Error processing JSON-RPC status payload: {e}", exc_info=True)
 
@@ -712,13 +749,14 @@ class Panel(ScreenPanel):
 
         top_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=5)
 
-        self.status_label = Gtk.Label(label="ACE System: Ready")
+        self.status_label = Gtk.Label(label=self._tr('ACE System: Ready'))
         self.status_label.get_style_context().add_class("temperature_entry")
         self.status_label.set_halign(Gtk.Align.START)
         # In portrait, cap minimum width so label updates never widen the layout.
         if self._is_portrait():
-            self.status_label.set_max_width_chars(16)
-            self.status_label.set_ellipsize(Pango.EllipsizeMode.END)
+            self.status_label.set_max_width_chars(19)
+            self.status_label.set_line_wrap(True)
+            self.status_label.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
         top_row.pack_start(self.status_label, False, False, 0)
 
         # Connection state indicator — centered, updated by poll timer
@@ -729,11 +767,11 @@ class Panel(ScreenPanel):
         # Ellipsize so bold markup updates never inflate the label's minimum width.
         self.conn_status_label.set_max_width_chars(18)
         self.conn_status_label.set_ellipsize(Pango.EllipsizeMode.END)
-        self.conn_status_label.set_markup('<span foreground="gray">Checking...</span>')
+        self.conn_status_label.set_markup(self._tr('<span foreground="gray">Checking...</span>'))
         top_row.pack_start(self.conn_status_label, True, True, 0)
 
         # Utilities entry point (compact)
-        spool_btn = Gtk.Button(label="Utilities")
+        spool_btn = Gtk.Button(label=self._tr('Utilities'))
         spool_btn.set_size_request(110, 34)
         spool_btn.set_relief(Gtk.ReliefStyle.NORMAL)
         spool_btn.connect("clicked", lambda w: self.show_spool_panel(w, reset_selection=True))
@@ -768,15 +806,15 @@ class Panel(ScreenPanel):
         self.ace_pro_status = Gtk.Label()
         self.ace_pro_status.get_style_context().add_class("description")
         if self.ace_pro_enabled:
-            self.ace_pro_status.set_markup('<span foreground="green"><b>On</b></span>')
+            self.ace_pro_status.set_markup(self._tr('<span foreground="green"><b>On</b></span>'))
         else:
-            self.ace_pro_status.set_markup('<span foreground="red">Off</span>')
+            self.ace_pro_status.set_markup(self._tr('<span foreground="red">Off</span>'))
 
         # Middle: Endless Spool Enable/Disable
         endless_spool_control = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
 
         endless_spool_label = Gtk.Label(
-            label="Endless:" if _compact else "Endless Spool:")
+            label=self._tr('Endless:') if _compact else self._tr('Endless Spool:'))
         endless_spool_label.get_style_context().add_class("description")
         endless_spool_label.set_halign(Gtk.Align.START)
         endless_spool_control.pack_start(endless_spool_label, False, False, 0)
@@ -789,13 +827,13 @@ class Panel(ScreenPanel):
 
         # Status indicator
         self.endless_spool_status = Gtk.Label(
-            label="Off" if not self.endless_spool_enabled else "On"
+            label=self._tr('Off') if not self.endless_spool_enabled else self._tr('On')
         )
         self.endless_spool_status.get_style_context().add_class("description")
         if self.endless_spool_enabled:
-            self.endless_spool_status.set_markup('<span foreground="green"><b>On</b></span>')
+            self.endless_spool_status.set_markup(self._tr('<span foreground="green"><b>On</b></span>'))
         else:
-            self.endless_spool_status.set_markup('<span foreground="gray">Off</span>')
+            self.endless_spool_status.set_markup(self._tr('<span foreground="gray">Off</span>'))
         self.endless_spool_control = endless_spool_control
 
         # Right side: Match Mode selector
@@ -805,7 +843,7 @@ class Panel(ScreenPanel):
         # stands without its caption.
         if not _compact:
             match_mode_label = Gtk.Label()
-            match_mode_label.set_markup('<span foreground="white">Match Mode:</span>')
+            match_mode_label.set_markup(self._tr('<span foreground="white">Match Mode:</span>'))
             match_mode_label.get_style_context().add_class("description")
             match_mode_label.set_halign(Gtk.Align.START)
             match_mode_control.pack_start(match_mode_label, False, False, 0)
@@ -848,12 +886,12 @@ class Panel(ScreenPanel):
             # Use plain Gtk.Button with short text so natural height stays small.
             # self._gtk.Button produces large icon-buttons whose natural height
             # cannot be overridden with set_size_request alone.
-            refresh_btn = Gtk.Button(label="Refresh")
+            refresh_btn = Gtk.Button(label=self._tr('Refresh'))
             refresh_btn.get_style_context().add_class("color3")
             refresh_btn.get_style_context().add_class("ace_compact_btn")
             refresh_btn.set_size_request(-1, 32)
         else:
-            refresh_btn = self._gtk.Button("refresh", "Refresh All", "color3")
+            refresh_btn = self._gtk.Button("refresh", self._tr('Refresh All'), "color3")
             refresh_btn.set_size_request(-1, 44)
         refresh_btn.connect("clicked", self.refresh_status)
         bottom_box.pack_start(refresh_btn, True, True, 0)
@@ -868,7 +906,7 @@ class Panel(ScreenPanel):
                 cycle_btn.get_style_context().add_class("ace_compact_btn")
                 cycle_btn.set_size_request(-1, 32)
             else:
-                cycle_label = f"ACE {self.current_instance} ({self.current_instance + 1} of {total})"
+                cycle_label = self._tr('ACE {0} ({1} of {2})', self.current_instance, f'{self.current_instance + 1}', total)
                 cycle_btn = self._gtk.Button("shuffle", cycle_label, "color3")
                 cycle_btn.set_size_request(-1, 44)
             cycle_btn.connect("clicked", self.cycle_instance)
@@ -876,12 +914,12 @@ class Panel(ScreenPanel):
             bottom_box.pack_start(cycle_btn, True, True, 0)
 
         if _portrait:
-            self.dryer_btn = Gtk.Button(label="Dryer")
+            self.dryer_btn = Gtk.Button(label=self._tr('Dryer'))
             self.dryer_btn.get_style_context().add_class("color2")
             self.dryer_btn.get_style_context().add_class("ace_compact_btn")
             self.dryer_btn.set_size_request(-1, 32)
         else:
-            self.dryer_btn = self._gtk.Button("heat-up", "Dryer Control", "color2")
+            self.dryer_btn = self._gtk.Button("heat-up", self._tr('Dryer Control'), "color2")
             self.dryer_btn.set_size_request(-1, 44)
         self.dryer_btn.connect("clicked", self.show_dryer_panel)
 
@@ -988,9 +1026,9 @@ class Panel(ScreenPanel):
             btn.connect("clicked", lambda _btn: self.on_match_mode_selected(mode_id))
             vbox.pack_start(btn, True, True, 0)
 
-        add_row("exact", "Exact (Material + Color)")
-        add_row("material", "Material Only")
-        add_row("next", "Next Ready Spool")
+        add_row("exact", self._tr('Exact (Material + Color)'))
+        add_row("material", self._tr('Material Only'))
+        add_row("next", self._tr('Next Ready Spool'))
 
         popover.add(vbox)
         popover.show_all()
@@ -1006,10 +1044,10 @@ class Panel(ScreenPanel):
             mode = "exact"
 
         color_map = {"exact": "blue", "material": "orange", "next": "green"}
-        label_map = {"exact": "Exact", "material": "Material", "next": "Next Ready"}
+        label_map = {"exact": self._tr('Exact'), "material": self._tr('Material'), "next": self._tr('Next Ready')}
 
         if update_widget and hasattr(self, 'match_mode_button'):
-            self.match_mode_button.set_label(label_map.get(mode, "Exact"))
+            self.match_mode_button.set_label(label_map.get(mode, self._tr('Exact')))
             self.match_mode_button.set_size_request(self._match_mode_width, 32)
             # Only rebuild popover if it doesn't exist yet
             if not hasattr(self, 'match_mode_popover') or self.match_mode_popover is None:
@@ -1037,15 +1075,15 @@ class Panel(ScreenPanel):
 
         if mode == "exact":
             self._send_gcode("ACE_SET_ENDLESS_SPOOL_MODE MODE=exact")
-            self._screen.show_popup_message("Match Mode: Exact (Material + Color)", 1)
+            self._screen.show_popup_message(self._tr('Match Mode: Exact (Material + Color)'), 1)
             logging.info("ACE: Match mode set to EXACT (material + color)")
         elif mode == "material":
             self._send_gcode("ACE_SET_ENDLESS_SPOOL_MODE MODE=material")
-            self._screen.show_popup_message("Match Mode: Material Only", 1)
+            self._screen.show_popup_message(self._tr('Match Mode: Material Only'), 1)
             logging.info("ACE: Match mode set to MATERIAL (ignore color)")
         else:
             self._send_gcode("ACE_SET_ENDLESS_SPOOL_MODE MODE=next")
-            self._screen.show_popup_message("Match Mode: Next Ready Spool", 1)
+            self._screen.show_popup_message(self._tr('Match Mode: Next Ready Spool'), 1)
             logging.info("ACE: Match mode set to NEXT READY (ignore material/color)")
 
     def on_ace_pro_toggled(self, switch, gparam):
@@ -1053,14 +1091,14 @@ class Panel(ScreenPanel):
         self.ace_pro_enabled = switch.get_active()
         self._mark_pending_toggle_state("ace_pro_enabled", self.ace_pro_enabled)
         if self.ace_pro_enabled:
-            self.ace_pro_status.set_markup('<span foreground="green"><b>On</b></span>')
+            self.ace_pro_status.set_markup(self._tr('<span foreground="green"><b>On</b></span>'))
             self._send_gcode("SET_PIN PIN=ACE_Pro VALUE=1")
-            self._screen.show_popup_message("ACE Pro Enabled", 1)
+            self._screen.show_popup_message(self._tr('ACE Pro Enabled'), 1)
             logging.info("ACE: ACE Pro enabled via KlipperScreen")
         else:
-            self.ace_pro_status.set_markup('<span foreground="red">Off</span>')
+            self.ace_pro_status.set_markup(self._tr('<span foreground="red">Off</span>'))
             self._send_gcode("SET_PIN PIN=ACE_Pro VALUE=0")
-            self._screen.show_popup_message("ACE Pro Disabled", 1)
+            self._screen.show_popup_message(self._tr('ACE Pro Disabled'), 1)
             logging.info("ACE: ACE Pro disabled via KlipperScreen")
         self._update_ace_pro_sensitivity(self.ace_pro_enabled)
 
@@ -1071,20 +1109,20 @@ class Panel(ScreenPanel):
 
         # Update status label
         if self.endless_spool_enabled:
-            self.endless_spool_status.set_markup('<span foreground="green"><b>On</b></span>')
+            self.endless_spool_status.set_markup(self._tr('<span foreground="green"><b>On</b></span>'))
             # Send gcode to enable endless spool for all instances
             for instance_id in self.ace_instances:
                 instance_param = f" INSTANCE={instance_id}" if instance_id > 0 else ""
                 self._send_gcode(f"ACE_ENABLE_ENDLESS_SPOOL{instance_param}")
-            self._screen.show_popup_message("Endless Spool Enabled", 1)
+            self._screen.show_popup_message(self._tr('Endless Spool Enabled'), 1)
             logging.info("ACE: Endless Spool enabled for all instances")
         else:
-            self.endless_spool_status.set_markup('<span foreground="gray">Off</span>')
+            self.endless_spool_status.set_markup(self._tr('<span foreground="gray">Off</span>'))
             # Send gcode to disable endless spool for all instances
             for instance_id in self.ace_instances:
                 instance_param = f" INSTANCE={instance_id}" if instance_id > 0 else ""
                 self._send_gcode(f"ACE_DISABLE_ENDLESS_SPOOL{instance_param}")
-            self._screen.show_popup_message("Endless Spool Disabled", 1)
+            self._screen.show_popup_message(self._tr('Endless Spool Disabled'), 1)
             logging.info("ACE: Endless Spool disabled for all instances")
 
         self._update_match_mode_sensitivity()
@@ -1107,7 +1145,7 @@ class Panel(ScreenPanel):
                 if self._is_portrait():
                     label = f"ACE {self.current_instance + 1}/{total}"
                 else:
-                    label = f"ACE {self.current_instance} ({self.current_instance + 1} of {total})"
+                    label = self._tr('ACE {0} ({1} of {2})', self.current_instance, f'{self.current_instance + 1}', total)
                 self.instance_toggle_btn.set_label(label)
 
             self.display_current_instance()
@@ -1233,7 +1271,7 @@ class Panel(ScreenPanel):
             if slot_data['status'] == 'ready' and slot_data['material']:
                 slot_label.set_text(f"{slot_data['material']}  {slot_data['temp']}°C")
             else:
-                slot_label.set_text("Empty")
+                slot_label.set_text(self._tr('Empty'))
             info_box.pack_start(slot_label, False, False, 0)
 
             slot_box.pack_start(info_box, False, False, 0)
@@ -1293,7 +1331,7 @@ class Panel(ScreenPanel):
                 slot_label.set_text(f"{slot_data['material']}\n{slot_data['temp']}°C")
             else:
                 # Keep two lines so rows stay aligned with loaded slots
-                slot_label.set_text("Empty\n ")
+                slot_label.set_text(self._tr('Empty\n '))
 
             slot_box.pack_start(slot_label, False, False, 0)
 
@@ -1321,6 +1359,8 @@ class Panel(ScreenPanel):
 
     def _is_portrait(self):
         """Return True when the display height exceeds its width (portrait orientation)."""
+        if hasattr(self._screen, "vertical_mode"):
+            return self._screen.vertical_mode
         try:
             screen = Gdk.Screen.get_default()
             return screen.get_height() > screen.get_width()
@@ -1335,7 +1375,7 @@ class Panel(ScreenPanel):
 
     def _load_tool(self, global_tool):
         self._send_gcode(f"T{global_tool}")
-        self._screen.show_popup_message(f"Loading T{global_tool}...", 1)
+        self._screen.show_popup_message(self._tr('Loading T{0}...', global_tool), 1)
 
     def _format_tool_label(self, global_tool, slot_data):
         """Return tool label; RFID shown on second line when applicable."""
@@ -1439,16 +1479,16 @@ class Panel(ScreenPanel):
         if hasattr(self, 'status_label'):
             target = getattr(self, 'target_tool_index', -1)
             if target != -1 and target != current_loaded:
-                self.status_label.set_text(f"ACE: Toolchange to T{target} unconfirmed")
+                self.status_label.set_text(self._tr('ACE: Toolchange to T{0} unconfirmed', target))
             elif current_loaded != -1:
-                self.status_label.set_text(f"ACE: Tool T{current_loaded} Loaded")
+                self.status_label.set_text(self._tr('ACE: Tool T{0} Loaded', current_loaded))
             else:
-                self.status_label.set_text("ACE: No Tool Loaded")
+                self.status_label.set_text(self._tr('ACE: No Tool Loaded'))
 
     def on_slot_clicked(self, widget, event, instance_id, local_slot):
         """Handle slot button clicks (legacy load/unload behavior)."""
         if not self.printer_tools_known:
-            self._screen.show_popup_message("Waiting for printer status...", 1)
+            self._screen.show_popup_message(self._tr('Waiting for printer status...'), 1)
             return
         if not self._require_ready_slot(instance_id, local_slot):
             return
@@ -1486,7 +1526,7 @@ class Panel(ScreenPanel):
     def _require_ready_slot(self, instance_id, local_slot):
         """Guard actions that need a populated slot; show a friendly hint if empty."""
         if not self._slot_is_ready(instance_id, local_slot):
-            self._screen.show_popup_message("Load filament into this slot first.", 1)
+            self._screen.show_popup_message(self._tr('Load filament into this slot first.'), 1)
             return False
         return True
 
@@ -1499,7 +1539,7 @@ class Panel(ScreenPanel):
         if (not instance['slot_labels'] or
                 local_slot >= len(instance['slot_labels'])):
             self._screen.show_popup_message(
-                "Slot data not ready. Please wait and try again."
+                self._tr('Slot data not ready. Please wait and try again.')
             )
             logging.warning(
                 f"ACE: UI not ready for slot {local_slot} on instance "
@@ -1509,22 +1549,22 @@ class Panel(ScreenPanel):
 
         slot_info = instance['slot_labels'][local_slot].get_text()
 
-        if slot_info == "Empty":
+        if slot_info == self._tr('Empty'):
             self._screen.show_popup_message(
-                "Slot is empty. Configure it first."
+                self._tr('Slot is empty. Configure it first.')
             )
             return
 
         current_loaded = self.get_current_loaded_slot()
-        message = f"Load Tool T{global_tool}?\n\n{slot_info}"
+        message = self._tr('Load Tool T{0}?\n\n{1}', global_tool, slot_info)
         if current_loaded != -1:
-            message += f"\n\nCurrent: T{current_loaded}"
+            message += self._tr('\n\nCurrent: T{0}', current_loaded)
 
         label = Gtk.Label(label=message)
         label.set_line_wrap(True)
         label.set_justify(Gtk.Justification.CENTER)
 
-        buttons = self._slot_dialog_buttons("Load")
+        buttons = self._slot_dialog_buttons(self._tr('Load'))
 
         def load_response(dialog, response_id):
             self._gtk.remove_dialog(dialog)
@@ -1533,7 +1573,7 @@ class Panel(ScreenPanel):
             elif response_id == RESP_FORCE_UNLOAD:
                 self._force_unload(global_tool)
 
-        self._gtk.Dialog(f"Load Tool T{global_tool}", buttons, label, load_response)
+        self._gtk.Dialog(self._tr('Load Tool T{0}', global_tool), buttons, label, load_response)
 
     def _sensors_indicate_no_filament(self):
         """Return True if any configured sensor reports filament absent.
@@ -1613,7 +1653,7 @@ class Panel(ScreenPanel):
         if (not instance['slot_labels'] or
                 local_slot >= len(instance['slot_labels'])):
             self._screen.show_popup_message(
-                "Slot data not ready. Please wait and try again."
+                self._tr('Slot data not ready. Please wait and try again.')
             )
             logging.warning(
                 f"ACE: UI not ready for slot {local_slot} on instance "
@@ -1632,27 +1672,30 @@ class Panel(ScreenPanel):
     def _show_unload_dialog(self, instance_id, global_tool, slot_info):
         """Internal: show the actual unload / inconsistency dialog using current sensor state."""
         # Build a human-readable summary of the current sensor readings.
-        def _sensor_summary():
+        def _sensor_summary(localize=True):
+            def reading(name, value):
+                state = "present" if value else "clear"
+                if not localize:
+                    return f"{name}: {state}"
+                return self._tr(name + ": {0}", self._tr(state))
+
             parts = []
             if self.toolhead_sensor is not None:
-                parts.append(f"Toolhead: {'present' if self.toolhead_sensor else 'clear'}")
+                parts.append(reading("Toolhead", self.toolhead_sensor))
             if self.rdm_sensor is not None:
-                parts.append(f"RDM: {'present' if self.rdm_sensor else 'clear'}")
-            return ", ".join(parts) if parts else "no sensors"
+                parts.append(reading("RDM", self.rdm_sensor))
+            if not parts:
+                return self._tr('no sensors') if localize else "no sensors"
+            return ", ".join(parts)
 
         if self._sensors_indicate_no_filament():
             # Inconsistency: ACE thinks tool is loaded but sensors say no filament
             logging.warning(
                 f"ACE: Inconsistency detected — T{global_tool} marked loaded "
-                f"but sensors report clear ({_sensor_summary()})"
+                f"but sensors report clear ({_sensor_summary(localize=False)})"
             )
             message = (
-                f"⚠ Inconsistent state for T{global_tool}\n\n"
-                f"{slot_info}\n\n"
-                f"ACE tool state is indicatingloaded, but the filament sensors "
-                f"report no filament ({_sensor_summary()}).\n\n"
-                f"Filament may have been removed manually.\n\n"
-                f"What would you like to do?"
+                self._tr('⚠ Inconsistent state for T{0}\n\n{1}\n\nACE reports the tool is loaded, but the filament sensors report no filament ({2}).\n\nFilament may have been removed manually.\n\nWhat would you like to do?', global_tool, slot_info, f'{_sensor_summary()}')
             )
             label = Gtk.Label(label=message)
             label.set_line_wrap(True)
@@ -1663,9 +1706,9 @@ class Panel(ScreenPanel):
             _RESP_UNLOAD = Gtk.ResponseType.OK
 
             buttons = [
-                {"name": "Cancel", "response": Gtk.ResponseType.CANCEL},
-                {"name": "Load",   "response": _RESP_LOAD},
-                {"name": "Unload", "response": _RESP_UNLOAD},
+                {"name": self._tr('Cancel'), "response": Gtk.ResponseType.CANCEL},
+                {"name": self._tr('Load'),   "response": _RESP_LOAD},
+                {"name": self._tr('Unload'), "response": _RESP_UNLOAD},
             ]
 
             def inconsistency_response(dialog, response_id):
@@ -1674,32 +1717,32 @@ class Panel(ScreenPanel):
                     self._load_tool(global_tool)
                 elif response_id == _RESP_UNLOAD:
                     self._send_gcode("UNLOAD_TOOL")
-                    self._screen.show_popup_message("Unloading...", 1)
+                    self._screen.show_popup_message(self._tr('Unloading...'), 1)
 
             self._gtk.Dialog(
-                f"Inconsistent State — T{global_tool}",
+                self._tr('Inconsistent State — T{0}', global_tool),
                 buttons, label, inconsistency_response
             )
             return
 
         # Normal case: sensors confirm filament is present — straightforward unload
-        message = f"Unload Tool T{global_tool}?\n\n{slot_info}"
+        message = self._tr('Unload Tool T{0}?\n\n{1}', global_tool, slot_info)
 
         label = Gtk.Label(label=message)
         label.set_line_wrap(True)
         label.set_justify(Gtk.Justification.CENTER)
 
-        buttons = self._slot_dialog_buttons("Unload")
+        buttons = self._slot_dialog_buttons(self._tr('Unload'))
 
         def unload_response(dialog, response_id):
             self._gtk.remove_dialog(dialog)
             if response_id == Gtk.ResponseType.OK:
                 self._send_gcode("UNLOAD_TOOL")
-                self._screen.show_popup_message("Unloading...", 1)
+                self._screen.show_popup_message(self._tr('Unloading...'), 1)
             elif response_id == RESP_FORCE_UNLOAD:
                 self._force_unload(global_tool)
 
-        self._gtk.Dialog(f"Unload Tool T{global_tool}", buttons, label, unload_response)
+        self._gtk.Dialog(self._tr('Unload Tool T{0}', global_tool), buttons, label, unload_response)
 
     def _slot_dialog_buttons(self, action):
         """Cancel, the dialog's own action (Load or Unload), and Force Unload:
@@ -1707,17 +1750,17 @@ class Panel(ScreenPanel):
         driver has on record. On both dialogs, since a filament the driver
         lost track of shows its slot as not loaded."""
         return [
-            {"name": "Cancel", "response": Gtk.ResponseType.CANCEL},
+            {"name": self._tr('Cancel'), "response": Gtk.ResponseType.CANCEL},
             {"name": action, "response": Gtk.ResponseType.OK},
-            {"name": "Force Unload", "response": RESP_FORCE_UNLOAD},
+            {"name": self._tr('Force Unload'), "response": RESP_FORCE_UNLOAD},
         ]
 
     def _force_unload(self, tool):
         cmd = f"ACE_SMART_UNLOAD TOOL={tool}"
         if self._send_gcode(cmd):
-            self._screen.show_popup_message(f"Force unload T{tool}...", 1)
+            self._screen.show_popup_message(self._tr('Force unload T{0}...', tool), 1)
         else:
-            self._screen.show_popup_message("Failed to send force unload", 2)
+            self._screen.show_popup_message(self._tr('Failed to send force unload'), 2)
 
     def show_slot_settings(self, widget, instance_id, local_slot):
         """Show slot configuration screen"""
@@ -1734,7 +1777,7 @@ class Panel(ScreenPanel):
     def refresh_status(self, widget):
         """Manual refresh button - query all instances"""
         self.refresh_all_instances()
-        self._screen.show_popup_message("Refreshing ACE data...", 1)
+        self._screen.show_popup_message(self._tr('Refreshing ACE data...'), 1)
 
     def process_update(self, action, data):
         """Process updates from Klipper"""
@@ -1759,8 +1802,8 @@ class Panel(ScreenPanel):
                                         self.ace_pro_switch.set_active(enabled)
                                         self.ace_pro_switch.handler_unblock_by_func(self.on_ace_pro_toggled)
                                         self.ace_pro_status.set_markup(
-                                            '<span foreground="green"><b>On</b></span>' if enabled
-                                            else '<span foreground="red">Off</span>'
+                                            self._tr('<span foreground="green"><b>On</b></span>') if enabled
+                                            else self._tr('<span foreground="red">Off</span>')
                                         )
                                     except Exception:
                                         pass
@@ -1831,12 +1874,12 @@ class Panel(ScreenPanel):
 
                 if has_valid_data:
                     material_stripped = material.strip()
-                    display_material = material_stripped or status.replace("_", " ").title()
+                    display_material = material_stripped or self._tr(status.replace("_", " ").title())
                     temp_text = f"{temp}°C" if temp else ""
                     status_suffix = ""
                     # Only show status suffix if we're showing actual material (not status fallback)
                     if status not in ("ready", "", "empty") and material_stripped:
-                        status_suffix = f" ({status.replace('_', ' ').title()})"
+                        status_suffix = f" ({self._tr(status.replace('_', ' ').title())})"
                     second_line = f"{temp_text}{status_suffix}".strip()
                     if not second_line:
                         second_line = " "
@@ -1852,7 +1895,7 @@ class Panel(ScreenPanel):
                     )
                 else:
                     # Keep two-line text and gray color for empty slots
-                    instance['slot_labels'][i].set_text("Empty\n ")
+                    instance['slot_labels'][i].set_text(self._tr('Empty\n '))
                     self.set_slot_color(
                         instance['slot_color_boxes'][i], [0, 0, 0]
                     )
@@ -1883,9 +1926,9 @@ class Panel(ScreenPanel):
         main_box.set_margin_bottom(10)
 
         # Title
-        title_label = Gtk.Label(label="ACE Dryer Control")
+        title_label = Gtk.Label(label=self._tr('ACE Dryer Control'))
         title_label.get_style_context().add_class("description")
-        title_label.set_markup("<big><b>ACE Dryer Control</b></big>")
+        title_label.set_markup(self._tr('<big><b>ACE Dryer Control</b></big>'))
         main_box.pack_start(title_label, False, False, 5)
 
         # Per-instance dryer controls
@@ -1917,19 +1960,19 @@ class Panel(ScreenPanel):
             self._dryer_selection_btn.set_size_request(-1, 40)
             self._dryer_selection_btn.connect("clicked", self.cycle_selected_dryer_instance)
 
-            start_btn = Gtk.Button(label="Start Dryer")
+            start_btn = Gtk.Button(label=self._tr('Start Dryer'))
             start_btn.get_style_context().add_class("color1")
             start_btn.get_style_context().add_class("ace_compact_btn")
             start_btn.set_size_request(-1, 40)
             start_btn.connect("clicked", self.start_selected_dryer)
 
-            stop_btn = Gtk.Button(label="Stop Dryer")
+            stop_btn = Gtk.Button(label=self._tr('Stop Dryer'))
             stop_btn.get_style_context().add_class("color4")
             stop_btn.get_style_context().add_class("ace_compact_btn")
             stop_btn.set_size_request(-1, 40)
             stop_btn.connect("clicked", self.stop_selected_dryer)
 
-            back_btn = Gtk.Button(label="Back")
+            back_btn = Gtk.Button(label=self._tr('Back'))
             back_btn.get_style_context().add_class("color3")
             back_btn.get_style_context().add_class("ace_compact_btn")
             back_btn.set_size_request(-1, 40)
@@ -1950,17 +1993,17 @@ class Panel(ScreenPanel):
             self._dryer_selection_btn.connect("clicked", self.cycle_selected_dryer_instance)
             button_box.pack_start(self._dryer_selection_btn, True, True, 0)
 
-            start_btn = self._gtk.Button("heat-up", "Start Dryer", "color1")
+            start_btn = self._gtk.Button("heat-up", self._tr('Start Dryer'), "color1")
             start_btn.set_size_request(-1, 50)
             start_btn.connect("clicked", self.start_selected_dryer)
             button_box.pack_start(start_btn, True, True, 0)
 
-            stop_btn = self._gtk.Button("cancel", "Stop Dryer", "color4")
+            stop_btn = self._gtk.Button("cancel", self._tr('Stop Dryer'), "color4")
             stop_btn.set_size_request(-1, 50)
             stop_btn.connect("clicked", self.stop_selected_dryer)
             button_box.pack_start(stop_btn, True, True, 0)
 
-            back_btn = self._gtk.Button("arrow-left", "Back", "color3")
+            back_btn = self._gtk.Button("arrow-left", self._tr('Back'), "color3")
             back_btn.set_size_request(-1, 50)
             back_btn.connect("clicked", lambda w: self.return_to_main_screen())
             button_box.pack_start(back_btn, True, True, 0)
@@ -2040,13 +2083,13 @@ class Panel(ScreenPanel):
         # Title row with compact back button on the left
         title_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
 
-        back_btn = Gtk.Button(label="◀ Back")
+        back_btn = Gtk.Button(label=self._tr('◀ Back'))
         back_btn.set_size_request(90, 32)
         back_btn.connect("clicked", lambda w: self.return_to_main_screen())
         title_row.pack_start(back_btn, False, False, 0)
 
         title_label = Gtk.Label()
-        title_label.set_markup("<big><b>Utilities</b></big>")
+        title_label.set_markup(self._tr('<big><b>Utilities</b></big>'))
         title_label.set_hexpand(True)
         title_row.pack_start(title_label, True, True, 0)
 
@@ -2056,7 +2099,7 @@ class Panel(ScreenPanel):
         selector_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         selector_row.set_homogeneous(False)
 
-        selector_label = Gtk.Label(label="Tool:")
+        selector_label = Gtk.Label(label=self._tr('Tool:'))
         selector_label.set_halign(Gtk.Align.START)
         selector_row.pack_start(selector_label, False, False, 0)
 
@@ -2088,7 +2131,7 @@ class Panel(ScreenPanel):
         none_row.set_margin_top(6)
         none_row.set_margin_bottom(6)
         none_label = Gtk.Label()
-        none_label.set_markup("<span size='large'><b>Not selected</b></span>")
+        none_label.set_markup(self._tr("<span size='large'><b>Not selected</b></span>"))
         none_label.set_xalign(0)
         none_label.set_margin_left(10)
         none_label.set_margin_right(10)
@@ -2103,7 +2146,7 @@ class Panel(ScreenPanel):
             tool_index = self.printer_tool_offset + slot_number
             slot_status = self.instance_data.get(instance_id, {}).get('inventory', [{}] * 4)[local_slot].get('status', 'ready')
             is_empty = slot_status == 'empty'
-            label_text = f"T{tool_index}" if not is_empty else f"T{tool_index} (empty)"
+            label_text = f"T{tool_index}" if not is_empty else self._tr('T{0} (empty)', tool_index)
             markup = label_text if not is_empty else f"<span foreground='gray'>{label_text}</span>"
 
             row = Gtk.ListBoxRow()
@@ -2131,7 +2174,7 @@ class Panel(ScreenPanel):
         popover.show_all()
         popover.popdown()
         tool_button.set_popover(popover)
-        tool_button.set_label("Not selected" if active_index < 0 else f"T{active_index}")
+        tool_button.set_label(self._tr('Not selected') if active_index < 0 else f"T{active_index}")
 
         self.spool_tool_button = tool_button
         self.spool_tool_popover = popover
@@ -2166,40 +2209,40 @@ class Panel(ScreenPanel):
             button.get_style_context().add_class(color_class)
             actions_grid.attach(button, col, row, 1, 1)
 
-        btn_feed = self._gtk.Button(None, "Feed...", "color1")
+        btn_feed = self._gtk.Button(None, self._tr('Feed...'), "color1")
         btn_feed.connect("clicked", self.show_spool_feed_input)
 
-        btn_retract = self._gtk.Button(None, "Retract...", "color2")
+        btn_retract = self._gtk.Button(None, self._tr('Retract...'), "color2")
         btn_retract.connect("clicked", self.show_spool_retract_input)
 
-        btn_stop_feed = self._gtk.Button(None, "Stop Feed", "color1")
+        btn_stop_feed = self._gtk.Button(None, self._tr('Stop Feed'), "color1")
         btn_stop_feed.connect("clicked", self.spool_stop_feed)
 
-        btn_stop_retract = self._gtk.Button(None, "Stop Retract", "color2")
+        btn_stop_retract = self._gtk.Button(None, self._tr('Stop Retract'), "color2")
         btn_stop_retract.connect("clicked", self.spool_stop_retract)
 
-        btn_feed_assist_on = self._gtk.Button(None, "Enable Feed Assist", "color4")
+        btn_feed_assist_on = self._gtk.Button(None, self._tr('Enable Feed Assist'), "color4")
         btn_feed_assist_on.connect("clicked", self.spool_enable_feed_assist)
 
-        btn_feed_assist_off = self._gtk.Button(None, "Disable Feed Assist", "color4")
+        btn_feed_assist_off = self._gtk.Button(None, self._tr('Disable Feed Assist'), "color4")
         btn_feed_assist_off.connect("clicked", self.spool_disable_feed_assist)
 
-        btn_smart_load = self._gtk.Button(None, "Smart Load All", "color3")
+        btn_smart_load = self._gtk.Button(None, self._tr('Smart Load All'), "color3")
         btn_smart_load.connect("clicked", self.spool_smart_load)
 
-        btn_smart_unload = self._gtk.Button(None, "Smart Unload", "color3")
+        btn_smart_unload = self._gtk.Button(None, self._tr('Smart Unload'), "color3")
         btn_smart_unload.connect("clicked", self.spool_smart_unload)
 
-        btn_full_unload = self._gtk.Button(None, "Full Unload", "color3")
+        btn_full_unload = self._gtk.Button(None, self._tr('Full Unload'), "color3")
         btn_full_unload.connect("clicked", self.spool_full_unload)
 
-        btn_reconnect = self._gtk.Button(None, "ACE Reconnect", "color3")
+        btn_reconnect = self._gtk.Button(None, self._tr('ACE Reconnect'), "color3")
         btn_reconnect.connect("clicked", self.spool_reconnect)
 
-        btn_rfid_enable = self._gtk.Button(None, "Enable RFID", "color4")
+        btn_rfid_enable = self._gtk.Button(None, self._tr('Enable RFID'), "color4")
         btn_rfid_enable.connect("clicked", self.spool_enable_rfid_sync)
 
-        btn_rfid_disable = self._gtk.Button(None, "Disable RFID", "color4")
+        btn_rfid_disable = self._gtk.Button(None, self._tr('Disable RFID'), "color4")
         btn_rfid_disable.connect("clicked", self.spool_disable_rfid_sync)
 
         if portrait:
@@ -2272,7 +2315,7 @@ class Panel(ScreenPanel):
         if tool_index is None:
             self.spool_selected_tool = None
             if getattr(self, "spool_tool_button", None):
-                self.spool_tool_button.set_label("Not selected")
+                self.spool_tool_button.set_label(self._tr('Not selected'))
         else:
             self.spool_selected_tool = tool_index
             if getattr(self, "spool_tool_button", None):
@@ -2284,7 +2327,7 @@ class Panel(ScreenPanel):
     def _spool_selected_tool_or_popup(self):
         tool = self.spool_selected_tool
         if tool is None:
-            self._screen.show_popup_message("Select a tool first")
+            self._screen.show_popup_message(self._tr('Select a tool first'))
             return None
         return tool
 
@@ -2301,78 +2344,78 @@ class Panel(ScreenPanel):
         sent = self._send_gcode(cmd)
         if sent:
             logging.info(f"ACE: Sent {cmd}")
-            msg = "Smart unload" if tool is None else f"Smart unload T{tool}"
+            msg = self._tr('Smart unload') if tool is None else self._tr('Smart unload T{0}', tool)
             self._screen.show_popup_message(msg, 1)
         else:
             logging.error(f"ACE: Failed to send {cmd}")
-            self._screen.show_popup_message("Failed to send smart unload", 2)
+            self._screen.show_popup_message(self._tr('Failed to send smart unload'), 2)
 
     def spool_smart_load(self, widget):
         self._send_gcode("ACE_SMART_LOAD")
-        self._screen.show_popup_message("Smart load all slots", 1)
+        self._screen.show_popup_message(self._tr('Smart load all slots'), 1)
 
     def spool_full_unload(self, widget):
         tool = self._spool_selected_tool_or_popup()
         if tool is None:
             return
         self._send_gcode(f"ACE_FULL_UNLOAD TOOL={tool}")
-        self._screen.show_popup_message(f"Full unload T{tool}", 1)
+        self._screen.show_popup_message(self._tr('Full unload T{0}', tool), 1)
 
     def spool_enable_feed_assist(self, widget):
         tool = self._spool_selected_tool_or_popup()
         if tool is None:
             return
         self._send_gcode(f"ACE_ENABLE_FEED_ASSIST T={tool}")
-        self._screen.show_popup_message(f"Feed assist ON T{tool}", 1)
+        self._screen.show_popup_message(self._tr('Feed assist ON T{0}', tool), 1)
 
     def spool_disable_feed_assist(self, widget):
         tool = self._spool_selected_tool_or_popup()
         if tool is None:
             return
         self._send_gcode(f"ACE_DISABLE_FEED_ASSIST T={tool}")
-        self._screen.show_popup_message(f"Feed assist OFF T{tool}", 1)
+        self._screen.show_popup_message(self._tr('Feed assist OFF T{0}', tool), 1)
 
     def spool_stop_feed(self, widget):
         tool = self._spool_selected_tool_or_popup()
         if tool is None:
             return
         self._send_gcode(f"ACE_STOP_FEED T={tool}")
-        self._screen.show_popup_message(f"Stop feed T{tool}", 1)
+        self._screen.show_popup_message(self._tr('Stop feed T{0}', tool), 1)
 
     def spool_stop_retract(self, widget):
         tool = self._spool_selected_tool_or_popup()
         if tool is None:
             return
         self._send_gcode(f"ACE_STOP_RETRACT T={tool}")
-        self._screen.show_popup_message(f"Stop retract T{tool}", 1)
+        self._screen.show_popup_message(self._tr('Stop retract T{0}', tool), 1)
 
     def spool_enable_rfid_sync(self, widget):
         self.rfid_sync_enabled = True
         self._send_gcode("ACE_ENABLE_RFID_SYNC")
-        self._screen.show_popup_message("RFID sync enabled", 1)
+        self._screen.show_popup_message(self._tr('RFID sync enabled'), 1)
 
     def spool_disable_rfid_sync(self, widget):
         self.rfid_sync_enabled = False
         self._send_gcode("ACE_DISABLE_RFID_SYNC")
-        self._screen.show_popup_message("RFID sync disabled", 1)
+        self._screen.show_popup_message(self._tr('RFID sync disabled'), 1)
 
     def spool_reconnect(self, widget):
         self._send_gcode("ACE_RECONNECT")
-        self._screen.show_popup_message("ACE reconnect sent", 1)
+        self._screen.show_popup_message(self._tr('ACE reconnect sent'), 1)
 
     def show_spool_feed_input(self, widget):
         tool = self._spool_selected_tool_or_popup()
         if tool is None:
             return
         self.pending_spool_tool = tool
-        self._show_spool_amount_input("Feed", self.handle_spool_feed_amount)
+        self._show_spool_amount_input(self._tr('Feed'), self.handle_spool_feed_amount)
 
     def show_spool_retract_input(self, widget):
         tool = self._spool_selected_tool_or_popup()
         if tool is None:
             return
         self.pending_spool_tool = tool
-        self._show_spool_amount_input("Retract", self.handle_spool_retract_amount)
+        self._show_spool_amount_input(self._tr('Retract'), self.handle_spool_retract_amount)
 
     def _show_spool_amount_input(self, title, callback):
         self.current_view = "spool_keypad"
@@ -2383,9 +2426,9 @@ class Panel(ScreenPanel):
         main_box.set_margin_top(10)
         main_box.set_margin_bottom(10)
 
-        title_label = Gtk.Label(label=f"{title} Amount (mm)")
+        title_label = Gtk.Label(label=self._tr('{0} Amount (mm)', title))
         title_label.get_style_context().add_class("description")
-        title_label.set_markup(f"<big><b>{title} Amount (mm)</b></big>")
+        title_label.set_markup(self._tr('<big><b>{0} Amount (mm)</b></big>', title))
         main_box.pack_start(title_label, False, False, 5)
 
         # Always create a fresh keypad to avoid stale GTK parentage when re-entering
@@ -2409,7 +2452,7 @@ class Panel(ScreenPanel):
         main_box.pack_start(self.spool_keypad, True, True, 0)
 
         # Back button
-        back_btn = self._gtk.Button("arrow-left", "Back", "color3")
+        back_btn = self._gtk.Button("arrow-left", self._tr('Back'), "color3")
         back_btn.set_size_request(-1, 50)
         back_btn.connect("clicked", lambda w: self.return_to_spool_panel())
         back_btn.set_vexpand(False)  # see the note in create_main_screen
@@ -2432,12 +2475,12 @@ class Panel(ScreenPanel):
         try:
             length_val = float(amount)
             if length_val <= 0:
-                raise ValueError("Amount must be positive")
+                raise ValueError(self._tr('Amount must be positive'))
             length = int(round(length_val))
             if length <= 0:
-                raise ValueError("Amount must be positive")
+                raise ValueError(self._tr('Amount must be positive'))
         except Exception:
-            self._screen.show_popup_message("Enter a valid positive amount")
+            self._screen.show_popup_message(self._tr('Enter a valid positive amount'))
             return
 
         tool = self._spool_selected_tool_or_popup()
@@ -2446,8 +2489,8 @@ class Panel(ScreenPanel):
 
         cmd = "ACE_FEED" if is_feed else "ACE_RETRACT"
         self._send_gcode(f"{cmd} T={tool} LENGTH={length}")
-        action = "Feeding" if is_feed else "Retracting"
-        self._screen.show_popup_message(f"{action} {length}mm on T{tool}", 1)
+        action = self._tr('Feeding') if is_feed else self._tr('Retracting')
+        self._screen.show_popup_message(self._tr('{0} {1}mm on T{2}', action, length, tool), 1)
         GLib.timeout_add(200, self.return_to_spool_panel)
 
     def _create_dryer_instance_control(self, instance_id):
@@ -2472,7 +2515,7 @@ class Panel(ScreenPanel):
             orientation=Gtk.Orientation.HORIZONTAL, spacing=10
         )
 
-        status_label_prefix = Gtk.Label(label="Status:")
+        status_label_prefix = Gtk.Label(label=self._tr('Status:'))
         status_label_prefix.set_halign(Gtk.Align.START)
         status_box.pack_start(status_label_prefix, False, False, 0)
 
@@ -2486,11 +2529,11 @@ class Panel(ScreenPanel):
 
         if status_text == 'drying':
             status_indicator.set_markup(
-                '<span foreground="green"><b>DRYING</b></span>'
+                self._tr('<span foreground="green"><b>DRYING</b></span>')
             )
         elif status_text == 'stop':
             status_indicator.set_markup(
-                '<span foreground="gray"><b>STOPPED</b></span>'
+                self._tr('<span foreground="gray"><b>STOPPED</b></span>')
             )
         else:
             # Show any other status (errors, unknown states) in red
@@ -2503,7 +2546,7 @@ class Panel(ScreenPanel):
         # Target temperature display - store reference
         target_temp = dryer_status.get('target_temp', 0)
         target_label = Gtk.Label(
-            label=f"Target: {target_temp}°C"
+            label=self._tr('Target: {0}°C', target_temp)
         )
         target_label.set_halign(Gtk.Align.START)
         status_box.pack_start(target_label, False, False, 0)
@@ -2511,7 +2554,7 @@ class Panel(ScreenPanel):
         # Current temperature display - store reference
         current_temp = dryer_status.get('current_temp', 0)
         current_label = Gtk.Label(
-            label=f"Current: {current_temp}°C"
+            label=self._tr('Current: {0}°C', current_temp)
         )
         current_label.set_halign(Gtk.Align.START)
         status_box.pack_start(current_label, False, False, 0)
@@ -2526,7 +2569,7 @@ class Panel(ScreenPanel):
             spacing=2 if portrait else 10,
         )
 
-        temp_label = Gtk.Label(label="Target Temp:")
+        temp_label = Gtk.Label(label=self._tr('Target Temp:'))
         if not portrait:
             temp_label.set_size_request(100, -1)
         temp_label.set_halign(Gtk.Align.START)
@@ -2553,7 +2596,7 @@ class Panel(ScreenPanel):
             spacing=2 if portrait else 10,
         )
 
-        duration_label = Gtk.Label(label="Duration (min):")
+        duration_label = Gtk.Label(label=self._tr('Duration (min):'))
         if not portrait:
             duration_label.set_size_request(100, -1)
         duration_label.set_halign(Gtk.Align.START)
@@ -2662,8 +2705,7 @@ class Panel(ScreenPanel):
                 gcode,
             )
         self._screen.show_popup_message(
-            f"Starting dryer on ACE {instance_id}\n"
-            f"{temp}°C for {duration} minutes", 2
+            self._tr('Starting dryer on ACE {0}\n{1}°C for {2} minutes', instance_id, temp, duration), 2
         )
 
     def stop_single_dryer(self, widget, instance_id):
@@ -2691,15 +2733,15 @@ class Panel(ScreenPanel):
                 gcode,
             )
         self._screen.show_popup_message(
-            f"Stopping dryer on ACE {instance_id}", 1
+            self._tr('Stopping dryer on ACE {0}', instance_id), 1
         )
 
     def _get_selection_label(self):
         """Get label text for current dryer selection"""
         if self.selected_dryer_instance == "ALL":
-            return "Selected: ALL"
+            return self._tr('Selected: ALL')
         else:
-            return f"Selected: ACE {self.selected_dryer_instance}"
+            return self._tr('Selected: ACE {0}', self.selected_dryer_instance)
     
     def _update_dryer_frame_labels(self):
         """Update frame visibility and labels based on which instance is selected"""
@@ -2788,7 +2830,7 @@ class Panel(ScreenPanel):
                     )
 
             self._screen.show_popup_message(
-                f"Starting all {len(self.ace_instances)} dryers", 1
+                self._tr('Starting all {0} dryers', f'{len(self.ace_instances)}'), 1
             )
         else:
             # Start single selected instance
@@ -2825,7 +2867,7 @@ class Panel(ScreenPanel):
                 )
             
             self._screen.show_popup_message(
-                f"Starting dryer on ACE {instance_id}\n{temp}°C for {duration} minutes", 2
+                self._tr('Starting dryer on ACE {0}\n{1}°C for {2} minutes', instance_id, temp, duration), 2
             )
 
     def stop_selected_dryer(self, widget):
@@ -2857,7 +2899,7 @@ class Panel(ScreenPanel):
                     )
 
             self._screen.show_popup_message(
-                f"Stopping all {len(self.ace_instances)} dryers", 1
+                self._tr('Stopping all {0} dryers', f'{len(self.ace_instances)}'), 1
             )
         else:
             # Stop single selected instance
@@ -2886,7 +2928,7 @@ class Panel(ScreenPanel):
                 )
             
             self._screen.show_popup_message(
-                f"Stopping dryer on ACE {instance_id}", 1
+                self._tr('Stopping dryer on ACE {0}', instance_id), 1
             )
 
     def show_slot_config_screen(self, instance_id, local_slot):
@@ -2936,13 +2978,13 @@ class Panel(ScreenPanel):
             main_box.set_margin_bottom(3)
 
             # Title
-            config_title = Gtk.Label(label=f"Configure T{global_tool}")
+            config_title = Gtk.Label(label=self._tr('Configure T{0}', global_tool))
             config_title.get_style_context().add_class("description")
             main_box.pack_start(config_title, False, False, 0)
 
             if rfid_locked:
                 lock_label = Gtk.Label(
-                    label="RFID locked — disable RFID sync to edit."
+                    label=self._tr('RFID locked — disable RFID sync to edit.')
                 )
                 lock_label.get_style_context().add_class("description")
                 lock_label.set_line_wrap(True)
@@ -2952,7 +2994,7 @@ class Panel(ScreenPanel):
             row1 = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
             row1.set_homogeneous(True)
 
-            self.material_btn = Gtk.Button(label=f"Material: {self.config_material}")
+            self.material_btn = Gtk.Button(label=self._tr('Material: {0}', self._tr(self.config_material)))
             self.material_btn.get_style_context().add_class("color1")
             self.material_btn.get_style_context().add_class("ace_compact_btn")
             self.material_btn.set_size_request(-1, 36)
@@ -2967,7 +3009,7 @@ class Panel(ScreenPanel):
             self.set_slot_color(self.config_color_preview, self.config_color)
             color_row.pack_start(self.config_color_preview, False, False, 0)
 
-            self.color_btn = Gtk.Button(label="Color")
+            self.color_btn = Gtk.Button(label=self._tr('Color'))
             self.color_btn.get_style_context().add_class("color2")
             self.color_btn.get_style_context().add_class("ace_compact_btn")
             self.color_btn.set_size_request(-1, 36)
@@ -2983,9 +3025,9 @@ class Panel(ScreenPanel):
             row2.set_homogeneous(True)
 
             temp_display = (
-                f"Temp: {self.config_temp}\u00b0C"
+                self._tr('Temp: {0}°C', self.config_temp)
                 if self.config_temp > 0
-                else "Temp: Not Set"
+                else self._tr('Temp: Not Set')
             )
             self.temp_btn = Gtk.Button(label=temp_display)
             self.temp_btn.get_style_context().add_class("color3")
@@ -2994,14 +3036,14 @@ class Panel(ScreenPanel):
             self.temp_btn.connect("clicked", self.show_temperature_selection)
             row2.pack_start(self.temp_btn, True, True, 0)
 
-            save_btn = Gtk.Button(label="\u2714 Save")
+            save_btn = Gtk.Button(label=self._tr('✔ Save'))
             save_btn.get_style_context().add_class("color1")
             save_btn.get_style_context().add_class("ace_compact_btn")
             save_btn.set_size_request(-1, 36)
             save_btn.connect("clicked", self.save_slot_config, instance_id, local_slot, global_tool)
             row2.pack_start(save_btn, True, True, 0)
 
-            cancel_btn = Gtk.Button(label="\u2716 Cancel")
+            cancel_btn = Gtk.Button(label=self._tr('✖ Cancel'))
             cancel_btn.get_style_context().add_class("color4")
             cancel_btn.get_style_context().add_class("ace_compact_btn")
             cancel_btn.set_size_request(-1, 36)
@@ -3015,7 +3057,7 @@ class Panel(ScreenPanel):
             self.right_box.set_hexpand(True)
             self.right_box.set_vexpand(True)
 
-            welcome_label = Gtk.Label(label="Tap an option above to configure the slot")
+            welcome_label = Gtk.Label(label=self._tr('Tap an option above to configure the slot'))
             welcome_label.set_justify(Gtk.Justification.CENTER)
             welcome_label.get_style_context().add_class("description")
             self.right_box.pack_start(welcome_label, True, True, 0)
@@ -3041,13 +3083,13 @@ class Panel(ScreenPanel):
         left_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
 
         # Compact title for left column
-        config_title = Gtk.Label(label=f"Configure T{global_tool}")
+        config_title = Gtk.Label(label=self._tr('Configure T{0}', global_tool))
         config_title.get_style_context().add_class("description")
         left_box.pack_start(config_title, False, False, 0)
 
         if rfid_locked:
             lock_label = Gtk.Label(
-                label="RFID spool detected. Disable RFID sync to edit material/color."
+                label=self._tr('RFID spool detected. Disable RFID sync to edit material/color.')
             )
             lock_label.get_style_context().add_class("description")
             lock_label.set_line_wrap(True)
@@ -3055,7 +3097,7 @@ class Panel(ScreenPanel):
             left_box.pack_start(lock_label, False, False, 0)
 
         # Material selection button — icon left of text, stays single-line height
-        self.material_btn = self._gtk.Button("filament", f"Material: {self.config_material}", "color1",
+        self.material_btn = self._gtk.Button("filament", self._tr('Material: {0}', self._tr(self.config_material)), "color1",
                                              position=Gtk.PositionType.LEFT, lines=1)
         self.material_btn.set_vexpand(False)
         self.material_btn.set_hexpand(True)
@@ -3075,7 +3117,7 @@ class Panel(ScreenPanel):
         color_box.pack_start(self.config_color_preview, False, False, 0)
 
         # Color button
-        self.color_btn = Gtk.Button(label="Select Color")
+        self.color_btn = Gtk.Button(label=self._tr('Select Color'))
         self.color_btn.get_style_context().add_class("color2")
         self.color_btn.set_size_request(-1, 55)
         self.color_btn.connect("clicked", self.show_color_selection)
@@ -3086,9 +3128,9 @@ class Panel(ScreenPanel):
 
         # Temperature selection button - show "Not Set" if 0
         temp_display = (
-            f"Temp: {self.config_temp}°C"
+            self._tr('Temp: {0}°C', self.config_temp)
             if self.config_temp > 0
-            else "Temp: Not Set"
+            else self._tr('Temp: Not Set')
         )
         self.temp_btn = Gtk.Button(label=temp_display)
         self.temp_btn.get_style_context().add_class("color3")
@@ -3101,14 +3143,14 @@ class Panel(ScreenPanel):
         action_box.set_homogeneous(True)
 
         # Save button
-        save_btn = Gtk.Button(label="✔ Save")
+        save_btn = Gtk.Button(label=self._tr('✔ Save'))
         save_btn.get_style_context().add_class("color1")
         save_btn.set_size_request(-1, 55)
         save_btn.connect("clicked", self.save_slot_config, instance_id, local_slot, global_tool)
         action_box.pack_start(save_btn, True, True, 0)
 
         # Cancel button
-        cancel_btn = Gtk.Button(label="✖ Cancel")
+        cancel_btn = Gtk.Button(label=self._tr('✖ Cancel'))
         cancel_btn.get_style_context().add_class("color4")
         cancel_btn.set_size_request(-1, 55)
         cancel_btn.connect("clicked", self.cancel_slot_config)
@@ -3122,7 +3164,7 @@ class Panel(ScreenPanel):
         self.right_box.set_vexpand(True)
 
         # Compact welcome message for right column
-        welcome_label = Gtk.Label(label="Select an option from the left\nto configure the slot")
+        welcome_label = Gtk.Label(label=self._tr('Select an option from the left\nto configure the slot'))
         welcome_label.set_justify(Gtk.Justification.CENTER)
         welcome_label.get_style_context().add_class("description")
         self.right_box.pack_start(welcome_label, True, True, 0)
@@ -3141,7 +3183,7 @@ class Panel(ScreenPanel):
             self.right_box.remove(child)
 
         # Compact material selection title
-        title = Gtk.Label(label="Select Material")
+        title = Gtk.Label(label=self._tr('Select Material'))
         title.get_style_context().add_class("description")
         self.right_box.pack_start(title, False, False, 0)
 
@@ -3179,7 +3221,7 @@ class Panel(ScreenPanel):
         previous_material = self.config_material
         previous_temp = self.config_temp
         self.config_material = material
-        self.material_btn.set_label(f"Material: {material}")
+        self.material_btn.set_label(self._tr('Material: {0}', material))
 
         # Auto-populate the temperature whenever the material changes, or
         # whenever the slot currently has no usable temp (0) - this avoids
@@ -3189,7 +3231,7 @@ class Panel(ScreenPanel):
             if previous_material != material or previous_temp <= 0:
                 new_temp = self.FILAMENT_TEMP_DEFAULTS[material]
                 self.config_temp = new_temp
-                self.temp_btn.set_label(f"Temperature: {new_temp}°C")
+                self.temp_btn.set_label(self._tr('Temperature: {0}°C', new_temp))
                 logging.info(
                     f"ACE: Auto-set temperature to {new_temp}°C for {material}"
                 )
@@ -3220,7 +3262,7 @@ class Panel(ScreenPanel):
         slider_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
 
         self.color_sliders = {}
-        for i, color_name in enumerate(['Red', 'Green', 'Blue']):
+        for i, color_name in enumerate([self._tr('Red'), self._tr('Green'), self._tr('Blue')]):
             color_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
 
             label = Gtk.Label(label=f"{color_name[0]}:")
@@ -3239,18 +3281,18 @@ class Panel(ScreenPanel):
 
         # Color presets - common filament colors
         preset_colors = [
-            ("White", [255, 255, 255]),
-            ("Black", [0, 0, 0]),
-            ("Gray", [128, 128, 128]),
-            ("Red", [255, 0, 0]),
-            ("Green", [0, 255, 0]),
-            ("Blue", [0, 0, 255]),
-            ("Yellow", [255, 255, 0]),
-            ("Orange", [255, 165, 0]),
-            ("Purple", [128, 0, 128]),
-            ("Cyan", [0, 255, 255]),
-            ("Magenta", [255, 0, 255]),
-            ("Brown", [139, 69, 19])
+            (self._tr('White'), [255, 255, 255]),
+            (self._tr('Black'), [0, 0, 0]),
+            (self._tr('Gray'), [128, 128, 128]),
+            (self._tr('Red'), [255, 0, 0]),
+            (self._tr('Green'), [0, 255, 0]),
+            (self._tr('Blue'), [0, 0, 255]),
+            (self._tr('Yellow'), [255, 255, 0]),
+            (self._tr('Orange'), [255, 165, 0]),
+            (self._tr('Purple'), [128, 0, 128]),
+            (self._tr('Cyan'), [0, 255, 255]),
+            (self._tr('Magenta'), [255, 0, 255]),
+            (self._tr('Brown'), [139, 69, 19])
         ]
 
         preset_grid = Gtk.Grid()
@@ -3286,7 +3328,7 @@ class Panel(ScreenPanel):
         scrolled.add(scroll_content)
 
         # Apply button anchored at the bottom, outside the scroll
-        apply_btn = Gtk.Button(label="✔ Apply Color")
+        apply_btn = Gtk.Button(label=self._tr('✔ Apply Color'))
         apply_btn.get_style_context().add_class("color1")
         apply_btn.get_style_context().add_class("ace_compact_btn")
         apply_btn.set_size_request(-1, 36)
@@ -3321,7 +3363,7 @@ class Panel(ScreenPanel):
         for child in self.right_box.get_children():
             self.right_box.remove(child)
 
-        title = Gtk.Label(label="Set Temperature")
+        title = Gtk.Label(label=self._tr('Set Temperature'))
         title.get_style_context().add_class("temperature_entry")
         self.right_box.pack_start(title, False, False, 0)
 
@@ -3426,14 +3468,14 @@ class Panel(ScreenPanel):
 
             if 0 <= temp_value <= 300:
                 self.config_temp = temp_value
-                self.temp_btn.set_label(f"Temp: {temp_value}°C")
+                self.temp_btn.set_label(self._tr('Temp: {0}°C', temp_value))
                 logging.info(f"ACE: ✓ Set self.config_temp={self.config_temp}")
                 self.clear_right_column()
             else:
-                self._screen.show_popup_message("Temperature must be between 0-300°C")
+                self._screen.show_popup_message(self._tr('Temperature must be between 0-300°C'))
                 logging.error(f"ACE: Temp {temp_value} out of range")
         except (ValueError, TypeError) as e:
-            self._screen.show_popup_message("Invalid temperature value")
+            self._screen.show_popup_message(self._tr('Invalid temperature value'))
             logging.error(f"ACE: Failed to parse temp '{temp}': {e}")
 
     def clear_right_column(self, widget=None):
@@ -3441,7 +3483,7 @@ class Panel(ScreenPanel):
         for child in self.right_box.get_children():
             self.right_box.remove(child)
 
-        welcome_label = Gtk.Label(label="Select an option from the left\nto configure the slot")
+        welcome_label = Gtk.Label(label=self._tr('Select an option from the left\nto configure the slot'))
         welcome_label.set_justify(Gtk.Justification.CENTER)
         welcome_label.get_style_context().add_class("description")
         self.right_box.pack_start(welcome_label, True, True, 0)
@@ -3465,14 +3507,14 @@ class Panel(ScreenPanel):
 
         if not material or material.strip() == '' or material == 'Empty':
             self._screen.show_popup_message(
-                "ERROR: Please select a material first!"
+                self._tr('ERROR: Please select a material first!')
             )
             logging.error("ACE: Save blocked - no material selected")
             return
 
         if temp <= 0 or temp > 300:
             self._screen.show_popup_message(
-                f"ERROR: Temperature must be set (1-300°C) for {material}!\nCurrent: {temp}°C"
+                self._tr('ERROR: Temperature must be set (1-300°C) for {0}!\nCurrent: {1}°C', material, temp)
             )
             logging.error(f"ACE: Save blocked - invalid temp={temp}")
             return
@@ -3498,7 +3540,7 @@ class Panel(ScreenPanel):
         self._send_gcode(gcode)
 
         self._screen.show_popup_message(
-            f"✓ T{global_tool} saved: {material} {temp}°C", 1
+            self._tr('✓ T{0} saved: {1} {2}°C', global_tool, material, temp), 1
         )
 
         # Return to main after brief delay

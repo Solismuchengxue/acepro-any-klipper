@@ -45,6 +45,9 @@ def load_config(config):
 
     """
 
+    from .i18n import configure
+    configure(config)
+
     # Create ONE manager for ALL instances
     ace_manager = AceManager(config)
 

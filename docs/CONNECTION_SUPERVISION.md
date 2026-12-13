@@ -1,4 +1,8 @@
+[简体中文](CONNECTION_SUPERVISION.zh-CN.md) · [English home](README.en.md)
+
 # Connection Supervision & Recovery
+
+> **Version note.** Historical examples below predate v1.1.2. See [serial_manager.py](../extras/ace/serial_manager.py) for the current threshold of four reconnects in 180 seconds. Communication health requires both 15 timeouts and 15 unsolicited messages within 30 seconds. The active feeding unit also has a separate disconnect timeout.
 
 The ACE module implements multiple layers of supervision and automatic recovery mechanisms to maintain reliable communication with ACE hardware.
 

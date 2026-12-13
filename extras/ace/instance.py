@@ -2,6 +2,7 @@
 AceInstance: Manages a single physical ACE Pro unit.
 """
 
+from .i18n import tr
 import logging
 import time
 import json
@@ -296,8 +297,7 @@ class AceInstance:
         device = self.bus_session.get_device_for_instance(self.instance_num)
         if device is None or device.device_id is None:
             raise RuntimeError(
-                f"ACE[{self.instance_num}]: Shared-bus request '{command_name or 'UNKNOWN'}' "
-                "requires an assigned target device_id"
+                tr("ACE[{0}]: Shared-bus request '{1}' requires an assigned target device_id", self.instance_num, f"{command_name or 'UNKNOWN'}")
             )
 
         prepared_request["target_device_id"] = device.device_id
@@ -323,21 +323,19 @@ class AceInstance:
                 def make_tool_handler(idx):
                     def handler(gcmd):
                         gcmd.respond_info(
-                            f"ACE: Tool change to T{tool_num} "
-                            f"(slot {idx}, instance {self.instance_num})"
+                            tr('ACE: Tool change to T{0} (slot {1}, instance {2})', tool_num, idx, self.instance_num)
                         )
                     return handler
 
-                desc = f"ACE tool macro - slot {slot_idx} of instance {self.instance_num}"
+                desc = tr("ACE tool macro - slot {0} of instance {1}", slot_idx, self.instance_num)
                 self.gcode.register_command(f"T{tool_num}", make_tool_handler(slot_idx), desc=desc)
 
             self.gcode.respond_info(
-                f"ACE[{self.instance_num}]: Registered tool macros "
-                f"T{self.tool_offset}-T{self.tool_offset + self.SLOT_COUNT - 1}"
+                tr('ACE[{0}]: Registered tool macros T{1}-T{2}', self.instance_num, self.tool_offset, f'{self.tool_offset + self.SLOT_COUNT - 1}')
             )
         except Exception as e:
             self.gcode.respond_info(
-                f"ACE[{self.instance_num}]: Failed to register tool macros: {e}"
+                tr('ACE[{0}]: Failed to register tool macros: {1}', self.instance_num, e)
             )
 
     def send_request(self, request, callback):
@@ -505,17 +503,15 @@ class AceInstance:
                     if rfid_color else "none"
                 )
                 self.gcode.respond_info(
-                    f"ACE[{self.instance_num}]: Slot {slot_idx} RFID full data -> "
-                    f"sku={sku}, temp={rfid_temp}°C (min={temp_min}, max={temp_max}), "
-                    f"color={color_str}, hotbed={hotbed_temp}, brand={brand}"
+                    tr('ACE[{0}]: Slot {1} RFID full data -> sku={2}, temp={3}°C (min={4}, max={5}), color={6}, hotbed={7}, brand={8}', self.instance_num, slot_idx, sku, rfid_temp, temp_min, temp_max, color_str, hotbed_temp, brand)
                 )
 
                 if self.manager:
                     self.manager._sync_inventory_to_persistent(self.instance_num, flush=False)
         else:
-            msg = response.get("msg", "Unknown") if response else "No response"
+            msg = response.get("msg", "Unknown") if response else tr('No response')
             self.gcode.respond_info(
-                f"ACE[{self.instance_num}]: get_filament_info failed for slot {slot_idx}: {msg}"
+                tr('ACE[{0}]: get_filament_info failed for slot {1}: {2}', self.instance_num, slot_idx, msg)
             )
 
     def handle_shared_bus_filament_info_response(self, response):
@@ -554,7 +550,7 @@ class AceInstance:
 
             if total_wait >= timeout_s:
                 raise TimeoutError(
-                    f"ACE[{self.instance_num}]: wait_ready timed out after {timeout_s:.0f}s"
+                    tr("ACE[{0}]: wait_ready timed out after {1:.0f}s", self.instance_num, timeout_s)
                 )
 
     def is_ready(self):
@@ -575,7 +571,7 @@ class AceInstance:
         sensor-verified operation marks it "parked" or "loaded" afterwards.
         """
         if state not in SLOT_PARK_STATES:
-            raise ValueError(f"Invalid slot park state: {state}")
+            raise ValueError(tr('Invalid slot park state: {0}', state))
         if 0 <= slot < self.SLOT_COUNT and self.slot_park_state[slot] != state:
             logging.info(
                 f"ACE[{self.instance_num}]: slot {slot} park_state "
@@ -641,7 +637,7 @@ class AceInstance:
         def callback(response):
             if response and response.get("code") == 0:
                 self.gcode.respond_info(
-                    f"ACE[{self.instance_num}]: Feed assist enabled on slot {slot_index}"
+                    tr('ACE[{0}]: Feed assist enabled on slot {1}', self.instance_num, slot_index)
                 )
                 self.state.set(
                     f"ace_feed_assist_index_{self.instance_num}",
@@ -797,7 +793,7 @@ class AceInstance:
                         f"ACE[{self.instance_num}]: Shutdown - {what} stopped"
                     )
                 else:
-                    msg = response.get("msg", "Unknown") if response else "no response"
+                    msg = response.get("msg", "Unknown") if response else tr('no response')
                     logging.warning(
                         f"ACE[{self.instance_num}]: Shutdown - stopping {what} failed: {msg}"
                     )
@@ -827,8 +823,7 @@ class AceInstance:
         if active < 0:
             return
         self.gcode.respond_info(
-            f"ACE[{self.instance_num}]: Feed assist active on slot {active} - "
-            f"disabling before {action} on slot {slot}"
+            tr('ACE[{0}]: Feed assist active on slot {1} - disabling before {2} on slot {3}', self.instance_num, active, action, slot)
         )
         self._disable_feed_assist(active)
 
@@ -837,21 +832,20 @@ class AceInstance:
         self._ensure_feed_assist_off_for_motion(slot, "feed")
         self.set_slot_park_state(slot, SLOT_PARK_STATE_UNKNOWN)
         self.gcode.respond_info(
-            f"ACE[{self.instance_num}]: _feed() -> slot={slot}, "
-            f"length={length}mm, speed={speed}mm/s"
+            tr('ACE[{0}]: _feed() -> slot={1}, length={2}mm, speed={3}mm/s', self.instance_num, slot, length, speed)
         )
 
         if callback is None:
             def callback(response):
                 if response and response.get("msg") == "FORBIDDEN":
-                    msg = f"ACE[{self.instance_num}]: Feed forbidden"
+                    msg = tr('ACE[{0}]: Feed forbidden', self.instance_num)
                     self.gcode.respond_info(f"{msg}: {response}")
                 elif response and response.get("code", 0) != 0:
-                    msg = f"ACE[{self.instance_num}]: Feed error: {response.get('msg')}"
+                    msg = tr('ACE[{0}]: Feed error: {1}', self.instance_num, f"{response.get('msg')}")
                     self.gcode.respond_info(msg)
 
         request = self.protocol.build_feed_filament_request(slot, length, speed)
-        self.gcode.respond_info(f"ACE[{self.instance_num}]: Sending request: {request}")
+        self.gcode.respond_info(tr('ACE[{0}]: Sending request: {1}', self.instance_num, request))
         self.send_request(request, callback)
 
     def _stop_feed(self, slot):
@@ -860,11 +854,11 @@ class AceInstance:
             if response and response.get("code") != 0:
                 msg = response.get("msg", "Unknown error")
                 self.gcode.respond_info(
-                    f"ACE[{self.instance_num}]: Stop feed error: {msg}"
+                    tr('ACE[{0}]: Stop feed error: {1}', self.instance_num, msg)
                 )
             elif response:
                 self.gcode.respond_info(
-                    f"ACE[{self.instance_num}]: Stop feed successful: {response}"
+                    tr('ACE[{0}]: Stop feed successful: {1}', self.instance_num, response)
                 )
 
         request = self.protocol.build_stop_feed_filament_request(slot)
@@ -933,8 +927,7 @@ class AceInstance:
             # The ACE takes a negative length as "keep pulling".
             self._last_retract_early_stopped = True
             self.gcode.respond_info(
-                f"ACE[{self.instance_num}]: Retract skipped - nothing to pull "
-                f"on slot {slot} (length {length}mm)"
+                tr('ACE[{0}]: Retract skipped - nothing to pull on slot {1} (length {2}mm)', self.instance_num, slot, length)
             )
             return {"code": 0, "msg": "Retract skipped: no length"}
 
@@ -953,7 +946,7 @@ class AceInstance:
         if self._is_slot_empty(slot):
             self._last_retract_early_stopped = True
             self.gcode.respond_info(
-                f"ACE[{self.instance_num}]: Retract skipped - slot {slot} is empty"
+                tr('ACE[{0}]: Retract skipped - slot {1} is empty', self.instance_num, slot)
             )
             return {"code": 0, "msg": "Retract skipped: slot empty"}
 
@@ -966,11 +959,7 @@ class AceInstance:
 
             if attempt > 1:
                 self.gcode.respond_info(
-                    f"ACE[{self.instance_num}]: _retract() attempt {attempt}/{max_retries}:\n"
-                    f"  Slot: {slot}\n"
-                    f"  Length: {length}mm\n"
-                    f"  Speed: {speed}mm/s\n"
-                    f"  ACE status before: {ace_status_before}"
+                    tr('ACE[{0}]: _retract() attempt {1}/{2}:\n  Slot: {3}\n  Length: {4}mm\n  Speed: {5}mm/s\n  ACE status before: {6}', self.instance_num, attempt, max_retries, slot, length, speed, ace_status_before)
                 )
 
             request = self.protocol.build_unwind_filament_request(slot, length, speed)
@@ -985,8 +974,7 @@ class AceInstance:
                     self._last_retract_early_stopped = True
                     early_stop_state["elapsed"] = time.time() - retract_start_time
                     self.gcode.respond_info(
-                        f"ACE[{self.instance_num}]: Retract stopped after "
-                        f"{early_stop_state['elapsed']:.2f}s - slot {slot} reports empty"
+                        tr('ACE[{0}]: Retract stopped after {1}s - slot {2} reports empty', self.instance_num, f"{early_stop_state['elapsed']:.2f}", slot)
                     )
                     self._stop_retract(slot)
 
@@ -1005,19 +993,17 @@ class AceInstance:
 
             if not response:
                 self.gcode.respond_info(
-                    f"ACE[{self.instance_num}]: _retract() attempt {attempt}/{max_retries} - "
-                    f"No response from ACE"
+                    tr('ACE[{0}]: _retract() attempt {1}/{2} - No response from ACE', self.instance_num, attempt, max_retries)
                 )
                 if attempt < max_retries:
                     self.gcode.respond_info(
-                        f"ACE[{self.instance_num}]: Waiting {retry_delay_s}s before retry..."
+                        tr('ACE[{0}]: Waiting {1}s before retry...', self.instance_num, retry_delay_s)
                     )
                     self.reactor.pause(self.reactor.monotonic() + retry_delay_s)
                     continue
                 else:
                     raise ValueError(
-                        f"ACE[{self.instance_num}]: Retract failed - no response after "
-                        f"{max_retries} attempts. Check ACE connection"
+                        tr('ACE[{0}]: Retract failed - no response after {1} attempts. Check ACE connection', self.instance_num, max_retries)
                     )
 
             result_code = response.get('code', -1)
@@ -1034,7 +1020,7 @@ class AceInstance:
                         on_retract_started()
                     except Exception as cb_error:
                         self.gcode.respond_info(
-                            f"ACE[{self.instance_num}]: Retract started callback error: {cb_error}"
+                            tr('ACE[{0}]: Retract started callback error: {1}', self.instance_num, cb_error)
                         )
 
                 expected_time_s = length / speed
@@ -1082,40 +1068,26 @@ class AceInstance:
                 return response
 
             self.gcode.respond_info(
-                f"ACE[{self.instance_num}]: Retract rejected - Attempt {attempt}/{max_retries}\n"
-                f"  Response Code: {result_code}\n"
-                f"  Response Message: '{result_msg}'\n"
-                f"  Slot: {slot}\n"
-                f"  Length: {length}mm\n"
-                f"  Speed: {speed}mm/s\n"
-                f"  ACE status before: {ace_status_before}\n"
-                f"  ACE status after: {ace_status_after}"
+                tr("ACE[{0}]: Retract rejected - Attempt {1}/{2}\n  Response Code: {3}\n  Response Message: '{4}'\n  Slot: {5}\n  Length: {6}mm\n  Speed: {7}mm/s\n  ACE status before: {8}\n  ACE status after: {9}", self.instance_num, attempt, max_retries, result_code, result_msg, slot, length, speed, ace_status_before, ace_status_after)
             )
 
             if attempt < max_retries:
                 self.gcode.respond_info(
-                    f"ACE[{self.instance_num}]: Waiting {retry_delay_s}s for ACE to finish..."
+                    tr('ACE[{0}]: Waiting {1}s for ACE to finish...', self.instance_num, retry_delay_s)
                 )
                 self.reactor.pause(self.reactor.monotonic() + retry_delay_s)
 
                 self.gcode.respond_info(
-                    f"ACE[{self.instance_num}]: Verifying ACE is ready for retry {attempt + 1}..."
+                    tr('ACE[{0}]: Verifying ACE is ready for retry {1}...', self.instance_num, f'{attempt + 1}')
                 )
             else:
                 total_wait = max_retries * retry_delay_s
                 raise ValueError(
-                    f"ACE[{self.instance_num}]: Retract failed after {max_retries} attempts\n"
-                    f"  Final Code: {result_code}\n"
-                    f"  Final Message: '{result_msg}'\n"
-                    f"  Slot: {slot}\n"
-                    f"  Length: {length}mm\n"
-                    f"  Speed: {speed}mm/s\n"
-                    f"  Total wait time: {total_wait}s\n"
-                    f"  Final ACE status: {ace_status_after}"
+                    tr("ACE[{0}]: Retract failed after {1} attempts\n  Final Code: {2}\n  Final Message: '{3}'\n  Slot: {4}\n  Length: {5}mm\n  Speed: {6}mm/s\n  Total wait time: {7}s\n  Final ACE status: {8}", self.instance_num, max_retries, result_code, result_msg, slot, length, speed, total_wait, ace_status_after)
                 )
 
         raise ValueError(
-            f"ACE[{self.instance_num}]: Retract logic error - exhausted retries without exception"
+            tr('ACE[{0}]: Retract logic error - exhausted retries without exception', self.instance_num)
         )
 
     def _stop_retract(self, slot):
@@ -1124,11 +1096,11 @@ class AceInstance:
             if response and response.get("code") != 0:
                 msg = response.get("msg", "Unknown error")
                 self.gcode.respond_info(
-                    f"ACE[{self.instance_num}]: Stop retract error: {msg}"
+                    tr('ACE[{0}]: Stop retract error: {1}', self.instance_num, msg)
                 )
             elif response:
                 self.gcode.respond_info(
-                    f"ACE[{self.instance_num}]: Stop retract successful: {response}"
+                    tr('ACE[{0}]: Stop retract successful: {1}', self.instance_num, response)
                 )
 
         request = self.protocol.build_stop_unwind_filament_request(slot)
@@ -1175,13 +1147,13 @@ class AceInstance:
                 if slot_error is not None:
                     self._stop_feed(local_slot)
                     raise FeedAbortedByFirmware(
-                        f"ACE[{self.instance_num}]: Firmware aborted the feed on "
-                        f"slot {local_slot}: {slot_error}. Filament cannot "
-                        f"advance - check spool, slot outlet and filament path."
+                        tr("{0}: Firmware aborted the feed on slot {1}: {2}. Filament cannot "
+                           "advance - check spool, slot outlet and filament path.",
+                           f"ACE[{self.instance_num}]", local_slot, slot_error)
                     )
             if now - start_time > timeout_s:
                 self.gcode.respond_info(
-                    f"ACE[{self.instance_num}]: Feed timeout for {feed_length}mm after {timeout_s} seconds"
+                    tr('ACE[{0}]: Feed timeout for {1}mm after {2} seconds', self.instance_num, feed_length, timeout_s)
                 )
                 break
             self.dwell(0.1)
@@ -1194,13 +1166,11 @@ class AceInstance:
             slot_error = self._get_slot_feed_error(local_slot)
             if slot_error is not None:
                 raise FeedAbortedByFirmware(
-                    f"ACE[{self.instance_num}]: Firmware aborted the feed on "
-                    f"slot {local_slot}: {slot_error}. Skipping extruder "
-                    f"assist - filament cannot advance."
+                    tr("ACE[{0}]: Firmware aborted the feed on slot {1}: {2}. Skipping extruder "
+                       "assist - filament cannot advance.", self.instance_num, local_slot, slot_error)
                 )
             self.gcode.respond_info(
-                f"ACE[{self.instance_num}]: Toolhead sensor not triggered after feed. "
-                f"Running extruder assist for up-to 60s..."
+                tr('ACE[{0}]: Toolhead sensor not triggered after feed. Running extruder assist for up-to 60s...', self.instance_num)
             )
             self._enable_feed_assist(local_slot)
 
@@ -1211,16 +1181,14 @@ class AceInstance:
 
             if not self.manager.get_switch_state(SENSOR_TOOLHEAD):
                 raise ValueError(
-                    f"ACE[{self.instance_num}]: Feeding filament to toolhead failed. "
-                    f"Toolhead filament sensor is not triggering. Filament may be jammed."
+                    tr('ACE[{0}]: Feeding filament to toolhead failed. Toolhead filament sensor is not triggering. Filament may be jammed.', self.instance_num)
                 )
             else:
                 self.gcode.respond_info(
-                    f"ACE[{self.instance_num}]: Toolhead sensor finally triggered after "
-                    f"running feed-assist for 60s. Continuing..."
+                    tr('ACE[{0}]: Toolhead sensor finally triggered after running feed-assist for 60s. Continuing...', self.instance_num)
                 )
         self.gcode.respond_info(
-            f"ACE[{self.instance_num}]: Slowing feedspeed down {extruder_feeding_speed:.2f} for toolhead load"
+            tr('ACE[{0}]: Slowing feedspeed down {1} for toolhead load', self.instance_num, f'{extruder_feeding_speed:.2f}')
         )
 
         max_speed_change_retries = 3
@@ -1233,8 +1201,7 @@ class AceInstance:
         if not speed_changed:
             self._stop_feed(local_slot)
             raise ValueError(
-                f"ACE[{self.instance_num}]: Failed to change feed speed to "
-                f"{extruder_feeding_speed}mm/s after multiple attempts"
+                tr('ACE[{0}]: Failed to change feed speed to {1}mm/s after multiple attempts', self.instance_num, extruder_feeding_speed)
             )
 
         # The ACE pushed alone up to here; from the sensor on the extruder
@@ -1246,7 +1213,7 @@ class AceInstance:
         self._stop_feed(local_slot)
         self.wait_ready()
         self.gcode.respond_info(
-            f"ACE[{self.instance_num}]: Switching from feeding to feed_assist mode"
+            tr('ACE[{0}]: Switching from feeding to feed_assist mode', self.instance_num)
         )
         self._enable_feed_assist(local_slot)
         # _enable_feed_assist already contains its own post-send wait_ready() (guarded by
@@ -1264,13 +1231,12 @@ class AceInstance:
                 break
             elif response.get("msg") == "FORBIDDEN" and attempt < max_retries - 1:
                 self.gcode.respond_info(
-                    f"ACE[{self.instance_num}]: Feed FORBIDDEN, waiting 1s before retry "
-                    f"(attempt {attempt + 1}/{max_retries})..."
+                    tr('ACE[{0}]: Feed FORBIDDEN, waiting 1s before retry (attempt {1}/{2})...', self.instance_num, f'{attempt + 1}', max_retries)
                 )
                 self.dwell(delay=1.0)
             else:
                 raise ValueError(
-                    f"ACE[{self.instance_num}]: Feed failed: {response.get('msg')}"
+                    tr('ACE[{0}]: Feed failed: {1}', self.instance_num, f"{response.get('msg')}")
                 )
 
     def apply_toolhead_paths(self, toolhead_paths):
@@ -1292,16 +1258,16 @@ class AceInstance:
         local_slot = tool - self.tool_offset
 
         if local_slot < 0 or local_slot >= self.SLOT_COUNT:
-            raise ValueError(f"Tool {tool} not managed by this ACE instance.")
+            raise ValueError(tr('Tool {0} not managed by this ACE instance.', tool))
 
         if check_pre_condition:
             has_rdm = self.manager.has_rdm_sensor()
 
             if has_rdm and self.manager.get_switch_state(SENSOR_RDM):
-                raise ValueError("Cannot feed, filament stuck in RMS")
+                raise ValueError(tr('Cannot feed, filament stuck in RMS'))
 
             if self.manager.get_switch_state(SENSOR_TOOLHEAD):
-                raise ValueError("Cannot feed, filament in nozzle")
+                raise ValueError(tr('Cannot feed, filament in nozzle'))
 
         attempts = 1 + self.toolhead_load_retries
         # A failed attempt's pull-back below ends the park.
@@ -1326,21 +1292,17 @@ class AceInstance:
                 # Still in the gears, nothing pushed: pulling back would only
                 # lose the grip (a stall within the first 150 mm did).
                 self.gcode.respond_info(
-                    f"ACE[{self.instance_num}]: Exception during feed to toolhead: {e}, "
-                    f"the ACE stopped the feed itself - filament stays in its gears"
+                    tr('ACE[{0}]: Exception during feed to toolhead: {1}, the ACE stopped the feed itself - filament stays in its gears', self.instance_num, e)
                 )
                 if attempt == attempts:
                     raise
                 self.gcode.respond_info(
-                    f"ACE[{self.instance_num}]: Retrying the load of T{tool} "
-                    f"(attempt {attempt + 1} of {attempts})"
+                    tr('ACE[{0}]: Retrying the load of T{1} (attempt {2} of {3})', self.instance_num, tool, f'{attempt + 1}', attempts)
                 )
                 self.manager.route_to_tool(tool, self.load_feeder())
             except Exception as e:
                 self.gcode.respond_info(
-                    f"ACE[{self.instance_num}]: Exception during feed to toolhead: {e}, "
-                    f"retracting filament 150mm back in case it got squished and stuck "
-                    f"in the filament-hub"
+                    tr('ACE[{0}]: Exception during feed to toolhead: {1}, retracting filament 150mm back in case it got squished and stuck in the filament-hub', self.instance_num, e)
                 )
                 if self.transfer is not None:
                     # The gear may hold the filament: free it for the ACE.
@@ -1349,8 +1311,7 @@ class AceInstance:
                 if attempt == attempts:
                     raise
                 self.gcode.respond_info(
-                    f"ACE[{self.instance_num}]: Retrying the load of T{tool} "
-                    f"(attempt {attempt + 1} of {attempts})"
+                    tr('ACE[{0}]: Retrying the load of T{1} (attempt {2} of {3})', self.instance_num, tool, f'{attempt + 1}', attempts)
                 )
                 # The failed attempt may have left the printer's path set up
                 # differently.
@@ -1366,7 +1327,7 @@ class AceInstance:
         if hasattr(self.manager, "set_phase"):
             self.manager.set_phase("purge")
         self.gcode.respond_info(
-            f"ACE[{self.instance_num}]: Feeding from sensor to nozzle..."
+            tr('ACE[{0}]: Feeding from sensor to nozzle...', self.instance_num)
         )
 
         self._extruder_move(
@@ -1378,8 +1339,7 @@ class AceInstance:
         toolhead.wait_moves()
 
         self.gcode.respond_info(
-            f"ACE[{self.instance_num}]: Feeding from sensor to nozzle "
-            f"({self.toolhead_full_purge_length}mm) finished"
+            tr('ACE[{0}]: Feeding from sensor to nozzle ({1}mm) finished', self.instance_num, self.toolhead_full_purge_length)
         )
         self.state.set(
             "ace_filament_pos", FILAMENT_STATE_NOZZLE
@@ -1410,7 +1370,7 @@ class AceInstance:
             self.send_request(request, callback)
         except Exception as exc:
             self.gcode.respond_info(
-                f"ACE[{self.instance_num}]: Retract speed change request error: {exc}"
+                tr('ACE[{0}]: Retract speed change request error: {1}', self.instance_num, exc)
             )
             return False
 
@@ -1421,7 +1381,7 @@ class AceInstance:
         response = response_container["response"]
         if not response:
             self.gcode.respond_info(
-                f"ACE[{self.instance_num}]: Retract speed change returned no response"
+                tr('ACE[{0}]: Retract speed change returned no response', self.instance_num)
             )
             return False
 
@@ -1429,8 +1389,7 @@ class AceInstance:
         msg = response.get("msg", "Unknown")
         if code != 0:
             self.gcode.respond_info(
-                f"ACE[{self.instance_num}]: Retract speed change failed: "
-                f"code={code}, msg='{msg}'"
+                tr("ACE[{0}]: Retract speed change failed: code={1}, msg='{2}'", self.instance_num, code, msg)
             )
             return False
 
@@ -1458,7 +1417,7 @@ class AceInstance:
             self.send_request(request, callback)
         except Exception as exc:
             self.gcode.respond_info(
-                f"ACE[{self.instance_num}]: Feed speed change request error: {exc}"
+                tr('ACE[{0}]: Feed speed change request error: {1}', self.instance_num, exc)
             )
             return False
 
@@ -1469,7 +1428,7 @@ class AceInstance:
         response = response_container["response"]
         if not response:
             self.gcode.respond_info(
-                f"ACE[{self.instance_num}]: Feed speed change returned no response"
+                tr('ACE[{0}]: Feed speed change returned no response', self.instance_num)
             )
             return False
 
@@ -1477,8 +1436,7 @@ class AceInstance:
         msg = response.get("msg", "Unknown")
         if code != 0:
             self.gcode.respond_info(
-                f"ACE[{self.instance_num}]: Feed speed change failed: "
-                f"code={code}, msg='{msg}'"
+                tr("ACE[{0}]: Feed speed change failed: code={1}, msg='{2}'", self.instance_num, code, msg)
             )
             return False
 
@@ -1494,8 +1452,7 @@ class AceInstance:
         self._ensure_feed_assist_off_for_motion(slot, "feed (sync)")
         self.set_slot_park_state(slot, SLOT_PARK_STATE_UNKNOWN)
         self.gcode.respond_info(
-            f"ACE[{self.instance_num}]: feed_filament_with_wait_for_response() -> slot={slot}, "
-            f"length={length}mm, speed={speed}mm/s"
+            tr('ACE[{0}]: feed_filament_with_wait_for_response() -> slot={1}, length={2}mm, speed={3}mm/s', self.instance_num, slot, length, speed)
         )
 
         response_container = {"response": None, "done": False}
@@ -1527,8 +1484,7 @@ class AceInstance:
 
         if not response_container["done"]:
             self.gcode.respond_info(
-                f"ACE[{self.instance_num}]: feed_filament_with_wait_for_response() TIMEOUT after "
-                f"{poll_count * 0.2:.1f}s - no response received"
+                tr('ACE[{0}]: feed_filament_with_wait_for_response() TIMEOUT after {1}s - no response received', self.instance_num, f'{poll_count * 0.2:.1f}')
             )
             return {"code": -1, "msg": "Feed command timeout - no response"}
 
@@ -1614,8 +1570,7 @@ class AceInstance:
                 rdm_state["clear_time"] = elapsed
 
                 self.gcode.respond_info(
-                    f"ACE[{self.instance_num}]: RDM CLEAR after {elapsed:.1f}s — "
-                    f"applying {overshoot_length}mm overshoot"
+                    tr('ACE[{0}]: RDM CLEAR after {1}s — applying {2}mm overshoot', self.instance_num, f'{elapsed:.1f}', overshoot_length)
                 )
 
             if rdm_state["cleared"] and not rdm_state["overshoot_done"]:
@@ -1628,9 +1583,7 @@ class AceInstance:
             return None
 
         self.gcode.respond_info(
-            f"ACE[{self.instance_num}]: RDM-triggered unload — "
-            f"slot {slot}, max {length}mm @ {self.retract_speed}mm/s, "
-            f"overshoot {overshoot_length}mm"
+            tr('ACE[{0}]: RDM-triggered unload — slot {1}, max {2}mm @ {3}mm/s, overshoot {4}mm', self.instance_num, slot, length, self.retract_speed, overshoot_length)
         )
 
         def pull_started():
@@ -1652,7 +1605,7 @@ class AceInstance:
         except Exception as e:
             self._stop_retract(slot)
             self.gcode.respond_info(
-                f"ACE[{self.instance_num}]: Retract error: {e}"
+                tr('ACE[{0}]: Retract error: {1}', self.instance_num, e)
             )
             self._restore_assist_after_unload(manager, f_index)
             # If the sensor already cleared, the physical unload succeeded
@@ -1669,16 +1622,13 @@ class AceInstance:
         if rdm_state["cleared"]:
             total = time.time() - rdm_state["start_time"]
             self.gcode.respond_info(
-                f"ACE[{self.instance_num}]: RMD triggered unload slot {slot} "
-                f"completed in {total:.1f}s "
-                f"(sensor cleared at {rdm_state['clear_time']:.1f}s)"
+                tr('ACE[{0}]: RMD triggered unload slot {1} completed in {2}s (sensor cleared at {3}s)', self.instance_num, slot, f'{total:.1f}', f"{rdm_state['clear_time']:.1f}")
             )
             self.set_slot_park_state(slot, SLOT_PARK_STATE_PARKED)
             return True
         else:
             self.gcode.respond_info(
-                f"ACE[{self.instance_num}]: RDM triggered unload — "
-                f"sensor never cleared during {length}mm retract!"
+                tr('ACE[{0}]: RDM triggered unload — sensor never cleared during {1}mm retract!', self.instance_num, length)
             )
             return False
 
@@ -1699,9 +1649,7 @@ class AceInstance:
         if getattr(manager, "toolchange_in_progress", False) is True:
             if f_index is not None and f_index >= 0:
                 self.gcode.respond_info(
-                    f"ACE[{self.instance_num}]: Not restoring feed assist on "
-                    f"slot {f_index} after unload - toolchange in progress "
-                    f"owns assist state"
+                    tr('ACE[{0}]: Not restoring feed assist on slot {1} after unload - toolchange in progress owns assist state', self.instance_num, f_index)
                 )
             return
         self._update_feed_assist(f_index)
@@ -1754,12 +1702,9 @@ class AceInstance:
 
         timeout_seconds = (length / self.retract_speed) * self.timeout_multiplier
 
-        mode_str = "with RDM validation" if has_rdm else "toolhead-only mode"
+        mode_str = tr("with RDM validation") if has_rdm else tr("toolhead-only mode")
         self.gcode.respond_info(
-            f"ACE[{self.instance_num}]: Fixed-length unload slot {slot} ({mode_str}):\n"
-            f"  Length: {length}mm\n"
-            f"  Speed: {self.retract_speed}mm/s\n"
-            f"  Timeout: {timeout_seconds:.1f}s"
+            tr('ACE[{0}]: Fixed-length unload slot {1} ({2}):\n  Length: {3}mm\n  Speed: {4}mm/s\n  Timeout: {5}s', self.instance_num, slot, mode_str, length, self.retract_speed, f'{timeout_seconds:.1f}')
         )
 
         try:
@@ -1790,19 +1735,14 @@ class AceInstance:
             if sensor_trigger_time is not None:
                 sensor_efficiency = (sensor_trigger_time / expected_time * 100) if expected_time > 0 else 0
                 self.gcode.respond_info(
-                    f"ACE[{self.instance_num}]: Retraction completed in {elapsed_s:.2f}s "
-                    f"(sensor: {sensor_trigger_time:.2f}s, {sensor_efficiency:.1f}% of expected, "
-                    f"{call_count} polls)"
+                    tr('ACE[{0}]: Retraction completed in {1}s (sensor: {2}s, {3}% of expected, {4} polls)', self.instance_num, f'{elapsed_s:.2f}', f'{sensor_trigger_time:.2f}', f'{sensor_efficiency:.1f}', call_count)
                 )
 
                 if sensor_efficiency > 90:
                     extra_length = self.parkposition_to_toolhead_length
                     extra_speed = self.retract_speed / 2
                     self.gcode.respond_info(
-                        f"ACE[{self.instance_num}]: Suspicious late sensor trigger - "
-                        f"Retracting extra parkposition_to_toolhead_length to ensure clear path: "
-                        f"(Length: {extra_length:.2f}mm, "
-                        f"{extra_speed:.1f}mm/s)"
+                        tr('ACE[{0}]: Suspicious late sensor trigger - Retracting extra parkposition_to_toolhead_length to ensure clear path: (Length: {1}mm, {2}mm/s)', self.instance_num, f'{extra_length:.2f}', f'{extra_speed:.1f}')
                     )
 
                     self._retract(
@@ -1813,8 +1753,7 @@ class AceInstance:
 
             else:
                 self.gcode.respond_info(
-                    f"ACE[{self.instance_num}]: Retraction completed in {elapsed_s:.2f}s "
-                    f"(sensor did not change state, {call_count} polls)"
+                    tr('ACE[{0}]: Retraction completed in {1}s (sensor did not change state, {2} polls)', self.instance_num, f'{elapsed_s:.2f}', call_count)
                 )
 
             # Give klipper time to process any pending state changes and avoid reporting not updated sensor state
@@ -1828,7 +1767,7 @@ class AceInstance:
 
                 if path_clear:
                     self.gcode.respond_info(
-                        f"ACE[{self.instance_num}]: ✓ Path clear (both sensors)"
+                        tr('ACE[{0}]: ✓ Path clear (both sensors)', self.instance_num)
                     )
                     if not self._last_retract_early_stopped:
                         self.set_slot_park_state(slot, SLOT_PARK_STATE_PARKED)
@@ -1837,52 +1776,41 @@ class AceInstance:
                     if not self.rmd_triggered_unload_slot(self.manager, slot, length, self.parkposition_to_rdm_length):
                         slot_status = self.inventory[slot].get("status", "unknown")
                         raise ValueError(
-                            "ACE[%d]: ✗ Retraction failed - path still blocked after %.1fmm\n"
-                            "  Slot: %d\n"
-                            "  Spool status: %s\n"
-                            "  Time: %.2fs\n"
-                            "  RDM sensor: %s\n"
-                            "  Toolhead sensor: %s\n"
-                            "  → Manual intervention required"
+                            tr('ACE[%d]: ✗ Retraction failed - path still blocked after %.1fmm\n  Slot: %d\n  Spool status: %s\n  Time: %.2fs\n  RDM sensor: %s\n  Toolhead sensor: %s\n  → Manual intervention required')
                             % (
                                 self.instance_num,
                                 float(length),
                                 slot,
                                 slot_status,
                                 float(elapsed_s),
-                                "BLOCKED" if not rdm_clear else "clear",
-                                "BLOCKED" if not toolhead_clear else "clear",
+                                tr('BLOCKED') if not rdm_clear else tr('clear'),
+                                tr('BLOCKED') if not toolhead_clear else tr('clear'),
                             )
                         )
                     else:
                         self.gcode.respond_info(
-                            f"ACE[{self.instance_num}]: ✓ RDM-triggered unload succeeded"
+                            tr('ACE[{0}]: ✓ RDM-triggered unload succeeded', self.instance_num)
                         )
                         return True
             else:
                 # No RDM - validate with toolhead sensor only
                 if toolhead_clear:
                     self.gcode.respond_info(
-                        f"ACE[{self.instance_num}]: ✓ Toolhead sensor clear"
+                        tr('ACE[{0}]: ✓ Toolhead sensor clear', self.instance_num)
                     )
                     if not self._last_retract_early_stopped:
                         self.set_slot_park_state(slot, SLOT_PARK_STATE_PARKED)
                     return True
                 else:
                     self.gcode.respond_info(
-                        "ACE[%d]: ⚠ WARNING - Toolhead sensor still triggered after %.1fmm retraction\n"
-                        "  This may indicate:\n"
-                        "  - Insufficient retraction length\n"
-                        "  - Filament stuck in path\n"
-                        "  - Sensor malfunction\n"
-                        "  Proceeding anyway (no RDM sensor for validation)"
+                        tr('ACE[%d]: ⚠ WARNING - Toolhead sensor still triggered after %.1fmm retraction\n  This may indicate:\n  - Insufficient retraction length\n  - Filament stuck in path\n  - Sensor malfunction\n  Proceeding anyway (no RDM sensor for validation)')
                         % (self.instance_num, float(length))
                     )
                     return False
         except ValueError as e:
             # Validation error - already logged
             self.gcode.respond_info(
-                f"ACE[{self.instance_num}]: Smart unload validation failed: {e}"
+                tr('ACE[{0}]: Smart unload validation failed: {1}', self.instance_num, e)
             )
             try:
                 self._stop_retract(slot)
@@ -1893,7 +1821,7 @@ class AceInstance:
         except Exception as e:
             # Unexpected error
             self.gcode.respond_info(
-                f"ACE[{self.instance_num}]: Unexpected error during unload: {e}"
+                tr('ACE[{0}]: Unexpected error during unload: {1}', self.instance_num, e)
             )
             try:
                 self._stop_retract(slot)
@@ -2095,14 +2023,12 @@ class AceInstance:
                                 # Clear query state
                                 self._pending_rfid_queries.discard(idx)
                                 self.gcode.respond_info(
-                                    f"ACE[{self.instance_num}]: Slot {idx} RFID→non-RFID swap detected -> "
-                                    f"empty → ready (clearing RFID fields, preserving material={saved_material})"
+                                    tr('ACE[{0}]: Slot {1} RFID→non-RFID swap detected -> empty → ready (clearing RFID fields, preserving material={2})', self.instance_num, idx, saved_material)
                                 )
                             else:
                                 # RFID spool (identifying/identified) OR same non-RFID refilled: preserve metadata
                                 self.gcode.respond_info(
-                                    f"ACE[{self.instance_num}]: Slot {idx} auto-restored: "
-                                    f"empty → ready (material={saved_material})"
+                                    tr('ACE[{0}]: Slot {1} auto-restored: empty → ready (material={2})', self.instance_num, idx, saved_material)
                                 )
 
                         elif (
@@ -2110,8 +2036,7 @@ class AceInstance:
                             and new_status == AceSlotStateMachineState.EMPTY.value
                         ):
                             self.gcode.respond_info(
-                                f"ACE[{self.instance_num}]: Slot {idx} marked empty "
-                                f"(was: material={saved_material})"
+                                tr('ACE[{0}]: Slot {1} marked empty (was: material={2})', self.instance_num, idx, saved_material)
                             )
 
                     # If slot is empty, clear RFID marker and metadata
@@ -2169,8 +2094,7 @@ class AceInstance:
                                 # Query get_filament_info - callback will populate all metadata
                                 self._query_rfid_full_data(idx)
                                 self.gcode.respond_info(
-                                    f"ACE[{self.instance_num}]: Slot {idx} RFID detected -> "
-                                    f"querying get_filament_info..."
+                                    tr('ACE[{0}]: Slot {1} RFID detected -> querying get_filament_info...', self.instance_num, idx)
                                 )
                                 inventory_changed = True
                             else:
@@ -2225,8 +2149,7 @@ class AceInstance:
                             if needs_update:
                                 inventory_changed = True
                                 self.gcode.respond_info(
-                                    f"ACE[{self.instance_num}]: Slot {idx} ready with no metadata -> "
-                                    f"defaulting to {updated_material} {updated_temp}C, color {updated_color}"
+                                    tr('ACE[{0}]: Slot {1} ready with no metadata -> defaulting to {2} {3}C, color {4}', self.instance_num, idx, updated_material, updated_temp, updated_color)
                                 )
                     else:
                         # Don't overwrite updated_rfid if it was already set
@@ -2292,9 +2215,7 @@ class AceInstance:
                         )
                     else:
                         self.gcode.respond_info(
-                            f"ACE[{self.instance_num}]: Queueing feed assist restore on "
-                            f"slot {feed_assist_was_active} after automatic disable "
-                            f"during slot loading"
+                            tr('ACE[{0}]: Queueing feed assist restore on slot {1} after automatic disable during slot loading', self.instance_num, feed_assist_was_active)
                         )
                         self._pending_feed_assist_restore = feed_assist_was_active
                         self._feed_assist_restore_attempts = 0
@@ -2317,7 +2238,7 @@ class AceInstance:
         else:
             msg = response.get("msg", "Unknown error")
             self.gcode.respond_info(
-                f"ACE[{self.instance_num}]: Heartbeat response error: {msg}"
+                tr('ACE[{0}]: Heartbeat response error: {1}', self.instance_num, msg)
             )
             self._record_status_failure(str(msg))
 
@@ -2336,8 +2257,7 @@ class AceInstance:
 
         self._status_recovery_in_progress = True
         self.gcode.respond_info(
-            f"ACE[{self.instance_num}]: Heartbeat/status failed "
-            f"{self._status_failure_streak} times ({reason}) - reconnecting"
+            tr('ACE[{0}]: Heartbeat/status failed {1} times ({2}) - reconnecting', self.instance_num, self._status_failure_streak, reason)
         )
 
         reconnect = getattr(self.serial_mgr, "reconnect", None)
@@ -2413,8 +2333,7 @@ class AceInstance:
         self._assist_lost_streak = 0
         slot = self._feed_assist_index
         self.gcode.respond_info(
-            f"ACE[{self.instance_num}]: Feed assist on slot {slot} was dropped "
-            f"by the device (work status 'ready' while assist expected) - restoring"
+            tr("ACE[{0}]: Feed assist on slot {1} was dropped by the device (work status 'ready' while assist expected) - restoring", self.instance_num, slot)
         )
         self._pending_feed_assist_restore = slot
         self._feed_assist_restore_attempts = 0
@@ -2482,9 +2401,7 @@ class AceInstance:
                     expected_ace, expected_slot = None, -1
             if expected_ace is not self or expected_slot != slot:
                 self.gcode.respond_info(
-                    f"ACE[{self.instance_num}]: NOT restoring feed assist on "
-                    f"slot {slot} - it does not belong to the current tool "
-                    f"(T{current_tool}). Clearing stale assist state."
+                    tr('ACE[{0}]: NOT restoring feed assist on slot {1} - it does not belong to the current tool (T{2}). Clearing stale assist state.', self.instance_num, slot, current_tool)
                 )
                 if self._feed_assist_index == slot:
                     self._feed_assist_index = -1
@@ -2500,9 +2417,7 @@ class AceInstance:
         self._feed_assist_restore_attempts += 1
         if self._feed_assist_restore_attempts > self.FEED_ASSIST_RESTORE_MAX_ATTEMPTS:
             self.gcode.respond_info(
-                f"ACE[{self.instance_num}]: Giving up feed assist restore on slot "
-                f"{slot} after {self.FEED_ASSIST_RESTORE_MAX_ATTEMPTS} attempts - "
-                f"re-enable manually with ACE_ENABLE_FEED_ASSIST"
+                tr('ACE[{0}]: Giving up feed assist restore on slot {1} after {2} attempts - re-enable manually with ACE_ENABLE_FEED_ASSIST', self.instance_num, slot, self.FEED_ASSIST_RESTORE_MAX_ATTEMPTS)
             )
             return
 
@@ -2512,17 +2427,14 @@ class AceInstance:
         if self._feed_assist_topology_position is not None and current_position != self._feed_assist_topology_position:
             # Connected to different position in chain, don't restore
             self.gcode.respond_info(
-                f"ACE[{self.instance_num}]: Skipping feed assist restore - "
-                f"different chain position (was: {self._feed_assist_topology_position}, "
-                f"now: {current_position})"
+                tr('ACE[{0}]: Skipping feed assist restore - different chain position (was: {1}, now: {2})', self.instance_num, self._feed_assist_topology_position, current_position)
             )
             self._feed_assist_index = -1  # Clear stale state
             self._feed_assist_topology_position = None
             return
 
         self.gcode.respond_info(
-            f"ACE[{self.instance_num}]: Restoring feed assist on slot {slot} "
-            f"(chain position: {current_position})"
+            tr('ACE[{0}]: Restoring feed assist on slot {1} (chain position: {2})', self.instance_num, slot, current_position)
         )
         try:
             # Use short timeout - if ACE is busy (e.g., RFID read/preload), skip restoration
@@ -2546,7 +2458,7 @@ class AceInstance:
             )
         except Exception as e:
             self.gcode.respond_info(
-                f"ACE[{self.instance_num}]: Failed to restore feed assist: {e}"
+                tr('ACE[{0}]: Failed to restore feed assist: {1}', self.instance_num, e)
             )
 
     def _on_ace_connect(self):
@@ -2626,9 +2538,7 @@ class AceInstance:
                         expected_ace, expected_slot = None, -1
                 if expected_ace is not self or expected_slot != slot:
                     self.gcode.respond_info(
-                        f"ACE[{self.instance_num}]: NOT restoring feed assist "
-                        f"on slot {slot} - it does not belong to the current "
-                        f"tool (T{current_tool}). Clearing stale assist state."
+                        tr('ACE[{0}]: NOT restoring feed assist on slot {1} - it does not belong to the current tool (T{2}). Clearing stale assist state.', self.instance_num, slot, current_tool)
                     )
                     self._feed_assist_index = -1
                     self._feed_assist_topology_position = None
@@ -2663,12 +2573,12 @@ class AceInstance:
             )
             self._feed_assist_restore_attempts = 0
             self.gcode.respond_info(
-                f"ACE[{self.instance_num}]: Feed assist restored on slot {slot}"
+                tr('ACE[{0}]: Feed assist restored on slot {1}', self.instance_num, slot)
             )
         else:
-            msg = response.get("msg", "Unknown") if response else "No response"
+            msg = response.get("msg", "Unknown") if response else tr('No response')
             self.gcode.respond_info(
-                f"ACE[{self.instance_num}]: Feed assist restoration failed: {msg}"
+                tr('ACE[{0}]: Feed assist restoration failed: {1}', self.instance_num, msg)
             )
             # Same retry budget as the busy-device path in
             # _maybe_restore_pending_feed_assist: retry on the next heartbeat.
@@ -2780,15 +2690,14 @@ class AceInstance:
 
         if verbose and delay > 0.5:  # Only log significant delays
             self.gcode.respond_info(
-                f"ACE[{self.instance_num}]: Dwell complete: "
-                f"requested={delay:.2f}s, actual={actual_delay:.2f}s"
+                tr('ACE[{0}]: Dwell complete: requested={1}s, actual={2}s', self.instance_num, f'{delay:.2f}', f'{actual_delay:.2f}')
             )
 
     def _extruder_move(self, length, speed, wait_for_move_end=False):
         """Move extruder (relative) via motion planner, synchronously."""
         if length == 0:
             self.gcode.respond_info(
-                f"ACE[{self.instance_num}]: _extruder_move() -> Skipping zero-length move"
+                tr('ACE[{0}]: _extruder_move() -> Skipping zero-length move', self.instance_num)
             )
             return
 
@@ -2809,7 +2718,7 @@ class AceInstance:
         """Reset persistent inventory to empty slots."""
         self.inventory = create_inventory(self.SLOT_COUNT)
         self.gcode.respond_info(
-            f"ACE[{self.instance_num}]: Persistent inventory reset to empty"
+            tr('ACE[{0}]: Persistent inventory reset to empty', self.instance_num)
         )
 
     def reset_feed_assist_state(self):
@@ -2821,7 +2730,7 @@ class AceInstance:
                 -1
             )
 
-            self.gcode.respond_info(f"ACE[{self.instance_num}]: Feed assist state reset")
+            self.gcode.respond_info(tr('ACE[{0}]: Feed assist state reset', self.instance_num))
 
     def _feed_filament_to_verification_sensor(self, slot, target_sensor, feed_length):
         """
@@ -2847,7 +2756,7 @@ class AceInstance:
         # Pre-check: target sensor must be clear
         if self.manager.get_switch_state(target_sensor):
             raise ValueError(
-                f"ACE[{self.instance_num}]: Cannot feed, filament already at {target_sensor_name} sensor"
+                tr('ACE[{0}]: Cannot feed, filament already at {1} sensor', self.instance_num, target_sensor_name)
             )
 
         # Start feeding
@@ -2866,14 +2775,13 @@ class AceInstance:
                 if slot_error is not None:
                     self._stop_feed(slot)
                     raise FeedAbortedByFirmware(
-                        f"ACE[{self.instance_num}]: Firmware aborted the feed on "
-                        f"slot {slot}: {slot_error}. Filament cannot advance - "
-                        f"check spool, slot outlet and filament path."
+                        tr("{0}: Firmware aborted the feed on slot {1}: {2}. Filament cannot "
+                           "advance - check spool, slot outlet and filament path.",
+                           f"ACE[{self.instance_num}]", slot, slot_error)
                     )
             if elapsed > timeout_s:
                 self.gcode.respond_info(
-                    f"ACE[{self.instance_num}]: Feed timeout after {timeout_s:.1f}s "
-                    f"(target: {target_sensor_name})"
+                    tr('ACE[{0}]: Feed timeout after {1}s (target: {2})', self.instance_num, f'{timeout_s:.1f}', target_sensor_name)
                 )
                 break
             self.dwell(0.01)
@@ -2893,16 +2801,11 @@ class AceInstance:
                 if slot_error is not None:
                     self._stop_feed(slot)
                     raise ValueError(
-                        f"ACE[{self.instance_num}]: Firmware aborted the feed on "
-                        f"slot {slot}: {slot_error} (after {accumulated_feed_length}mm). "
-                        f"Filament cannot advance - check spool, slot outlet and "
-                        f"filament path."
+                        tr('ACE[{0}]: Firmware aborted the feed on slot {1}: {2} (after {3}mm). Filament cannot advance - check spool, slot outlet and filament path.', self.instance_num, slot, slot_error, accumulated_feed_length)
                     )
 
                 self.gcode.respond_info(
-                    f"ACE[{self.instance_num}]: Incremental feed to {target_sensor_name} "
-                    f"({self.incremental_feeding_length}mm at "
-                    f"{self.incremental_feeding_speed}mm/s)"
+                    tr('ACE[{0}]: Incremental feed to {1} ({2}mm at {3}mm/s)', self.instance_num, target_sensor_name, self.incremental_feeding_length, self.incremental_feeding_speed)
                 )
 
                 # Send synchronously and check the verdict: the ACE rejects a
@@ -2921,14 +2824,10 @@ class AceInstance:
                     if forbidden_streak >= self.INCREMENTAL_FEED_FORBIDDEN_MAX:
                         self._stop_feed(slot)
                         raise ValueError(
-                            f"ACE[{self.instance_num}]: Feed rejected (FORBIDDEN) "
-                            f"{forbidden_streak} times in a row on slot {slot} - "
-                            f"device refuses to feed, aborting"
+                            tr('ACE[{0}]: Feed rejected (FORBIDDEN) {1} times in a row on slot {2} - device refuses to feed, aborting', self.instance_num, forbidden_streak, slot)
                         )
                     self.gcode.respond_info(
-                        f"ACE[{self.instance_num}]: Feed deferred (FORBIDDEN - "
-                        f"previous feed still running), retrying "
-                        f"({forbidden_streak}/{self.INCREMENTAL_FEED_FORBIDDEN_MAX})"
+                        tr('ACE[{0}]: Feed deferred (FORBIDDEN - previous feed still running), retrying ({1}/{2})', self.instance_num, forbidden_streak, self.INCREMENTAL_FEED_FORBIDDEN_MAX)
                     )
                     self.dwell(0.5)
                     continue
@@ -2943,13 +2842,11 @@ class AceInstance:
 
             if not self.manager.get_switch_state(target_sensor):
                 raise ValueError(
-                    f"ACE[{self.instance_num}]: Fed {accumulated_feed_length}mm, "
-                    f"but {target_sensor_name} sensor not triggered"
+                    tr('ACE[{0}]: Fed {1}mm, but {2} sensor not triggered', self.instance_num, accumulated_feed_length, target_sensor_name)
                 )
 
             self.gcode.respond_info(
-                f"ACE[{self.instance_num}]: Filament reached {target_sensor_name} sensor after feeding "
-                f"{accumulated_feed_length}mm. Consider updating 'feed_length' if needed."
+                tr("ACE[{0}]: Filament reached {1} sensor after feeding {2}mm. Consider updating 'feed_length' if needed.", self.instance_num, target_sensor_name, accumulated_feed_length)
             )
 
         self.wait_ready()
@@ -2961,7 +2858,7 @@ class AceInstance:
                 FILAMENT_STATE_SPLITTER
             )
             self.gcode.respond_info(
-                f"ACE[{self.instance_num}]: Filament position set to splitter (at RDM)"
+                tr('ACE[{0}]: Filament position set to splitter (at RDM)', self.instance_num)
             )
         else:
             self.state.set(
@@ -2969,5 +2866,5 @@ class AceInstance:
                 FILAMENT_STATE_TOOLHEAD
             )
             self.gcode.respond_info(
-                f"ACE[{self.instance_num}]: Filament position set to toolhead"
+                tr('ACE[{0}]: Filament position set to toolhead', self.instance_num)
             )

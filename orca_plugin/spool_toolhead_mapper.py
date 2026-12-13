@@ -3,7 +3,7 @@
 #
 # [tool.orcaslicer.plugin]
 # name = "Spool and Toolhead Mapper"
-# description = "One plugin for two printers: ACE Pro (acepro-any-klipper) and WonderMaker ZR Ultra-S toolheads. It asks the printer which one it is, shows the spools or toolheads in a panel, and writes the choice into the G-code (ACE_SET_TOOL_MAP or WM_SET_TOOL_MAP)."
+# description = "识别 ACE Pro 料卷或 WonderMaker ZR Ultra-S 工具头，在面板中选料，按需将映射写入 G-code。 Select spools or toolheads for ACE Pro or WonderMaker ZR Ultra-S and optionally write ACE_SET_TOOL_MAP or WM_SET_TOOL_MAP to G-code."
 # author = "ducati1198"
 # version = "0.7.2"
 # ///
@@ -71,10 +71,10 @@ STATE = {
     "choices": {},         # str(filament index) -> "auto" | "sliced" | "<ace tool number>"
     "signature": [],       # [(colour, type)] per filament when choices were made
     "enabled": True,       # write the map into exported G-code
-    "last_written": "",    # human readable summary of the last post-process
+    "last_written": {},    # human readable summary of the last post-process
     "saved": None,         # picks kept between Orca sessions: {printer base URL: {"signature": ..., "choices": ...}}
     "purge": None,         # purge settings (see PURGE_DEFAULTS); loaded from SAVE_FILE on first use
-    "last_purge": "",      # human readable summary of the last purge step
+    "last_purge": {},      # human readable summary of the last purge step
 }
 
 
@@ -326,6 +326,16 @@ def detect_kind(objects, prefer="auto"):
     return ""
 
 
+_MISSING_ACE = "printer has no ACE driver object ('ace')"
+_MISSING_SENSORS = "printer has no filament0..3 sensors (is this a ZR Ultra-S with Klipper running?)"
+_UNKNOWN_PRINTER = "this printer has neither an ACE Pro ('ace') nor the WonderMaker filament sensors"
+_PRINTER_ERRORS_ZH = {
+    _MISSING_ACE: "未找到 ACE 驱动对象（ace）。",
+    _MISSING_SENSORS: "未检测到 filament0..3 传感器。请确认设备是 ZR Ultra-S 且 Klipper 正在运行。",
+    _UNKNOWN_PRINTER: "未检测到 ACE Pro（ace）或 WonderMaker 耗材传感器。",
+}
+
+
 def fetch_spools_ace(base, api_key="", timeout=DEFAULT_TIMEOUT_S):
     """Read the ACE spools from Moonraker. Raises on network/HTTP problems."""
     def query(objects):
@@ -333,7 +343,7 @@ def fetch_spools_ace(base, api_key="", timeout=DEFAULT_TIMEOUT_S):
 
     manager = query(["ace"]).get("ace") or {}
     if "ace_instances" not in manager:
-        raise RuntimeError("printer has no ACE driver object ('ace')")
+        raise RuntimeError(_MISSING_ACE)
     count = max(1, int(manager.get("ace_instances") or 1))
     status = query([f"ace_instance_{i}" for i in range(count)])
     return spools_from_status(status, count), manager
@@ -349,7 +359,7 @@ def fetch_spools_wm(base, api_key="", timeout=DEFAULT_TIMEOUT_S):
         v = (status.get(f"filament_switch_sensor filament{i}") or {}).get("filament_detected")
         sensors[i] = v if isinstance(v, bool) else None
     if all(v is None for v in sensors.values()):
-        raise RuntimeError("printer has no filament0..3 sensors (is this a ZR Ultra-S with Klipper running?)")
+        raise RuntimeError(_MISSING_SENSORS)
     return heads_from_data(parse_tmt1_slots(ini), sensors, None, variables), {}
 
 
@@ -361,7 +371,7 @@ def fetch_spools(base, api_key="", timeout=DEFAULT_TIMEOUT_S, prefer="auto"):
         return fetch_spools_ace(base, api_key, timeout)[0], kind
     if kind == "wm":
         return fetch_spools_wm(base, api_key, timeout)[0], kind
-    raise RuntimeError("this printer has neither an ACE Pro ('ace') nor the WonderMaker filament sensors")
+    raise RuntimeError(_UNKNOWN_PRINTER)
 
 
 def auto_match(filaments, spools, only=None):
@@ -464,14 +474,14 @@ def insert_before_first_command(lines, new_lines):
     return lines[:idx] + new_lines + lines[idx:]
 
 
-def describe(mapping, filaments, spools, kind="ace"):
+def describe(mapping, filaments, spools, kind="ace", *, zh=False):
     by_tool = {s["tool"]: s for s in spools}
     parts = []
     for a, b in sorted(mapping.items()):
         sp = by_tool.get(b)
-        label = (f"Toolhead {b + 1}" if kind == "wm" else f"T{b}") + (f" {sp['material']}" if sp and sp["material"] else "")
-        parts.append(f"T{a}->{label}" if a != b else f"T{a} as sliced")
-    return ", ".join(parts) if parts else "no filaments"
+        label = ((f"工具头 {b + 1}" if zh else f"Toolhead {b + 1}") if kind == "wm" else f"T{b}") + (f" {sp['material']}" if sp and sp["material"] else "")
+        parts.append(f"T{a}->{label}" if a != b else (f"T{a} 按切片结果" if zh else f"T{a} as sliced"))
+    return ", ".join(parts) if parts else ("没有耗材" if zh else "no filaments")
 
 
 # --------------------------------------------------------------------------------------
@@ -591,14 +601,20 @@ def reset_lines(settings):
     return [purge_command(settings["reset_mm"], settings["speed"], "reset to the default purge length")]
 
 
-def apply_purge(lines, matrix, diameters, flush_mult, settings):
+def apply_purge(lines, matrix, diameters, flush_mult, settings, *, zh=False):
+    edited, messages = _apply_purge(lines, matrix, diameters, flush_mult, settings)
+    return edited, messages["zh-CN" if zh else "en"]
+
+
+def _apply_purge(lines, matrix, diameters, flush_mult, settings):
     """All purge edits for one G-code file: per-change lines plus the optional reset at start and end.
 
-    Returns (lines, summary). `lines` is unchanged when there is nothing to do."""
+    Returns (lines, summaries by language). `lines` is unchanged when there is nothing to do."""
     if any(line.startswith(PURGE_MARK) for line in lines[:400]):
-        return lines, "already present"
+        return lines, {"en": "already present", "zh-CN": "已包含冲刷指令"}
     if matrix is None:
-        return lines, "flush volumes not found - purge left to the printer's default"
+        return lines, {"en": "flush volumes not found - purge left to the printer's default",
+                       "zh-CN": "未找到冲刷体积，沿用打印机默认值"}
     table = purge_table(matrix, diameters, flush_mult, settings)
     lines, count = insert_purge_lines(lines, table, settings)
     head = [f"{PURGE_MARK}: {count} tool change(s), x{settings['multiplier']:g}, {settings['speed']:g} mm/min, "
@@ -609,7 +625,8 @@ def apply_purge(lines, matrix, diameters, flush_mult, settings):
             lines = lines[:-1] + [lines[-1] + "\n"]
         lines = lines + reset_lines(settings)
     lines = insert_before_first_command(lines, head)
-    return lines, f"{count} change(s) x{settings['multiplier']:g}"
+    return lines, {"en": f"{count} change(s) x{settings['multiplier']:g}",
+                   "zh-CN": f"换料 {count} 次，倍率 {settings['multiplier']:g}"}
 
 
 # --------------------------------------------------------------------------------------
@@ -645,10 +662,10 @@ def _prune_choices(filaments):
     STATE["signature"] = new
 
 
-def warnings_for(filaments, spools, resolved, kind="ace"):
+def warnings_for(filaments, spools, resolved, kind="ace", *, zh=False):
     """Hints shown under each filament: {filament index: [text]}. Never blocks anything."""
     by_tool = {s["tool"]: s for s in spools}
-    name = (lambda t: f"Toolhead {t + 1}") if kind == "wm" else (lambda t: f"T{t}")
+    name = (lambda t: f"工具头 {t + 1}" if zh else f"Toolhead {t + 1}") if kind == "wm" else (lambda t: f"T{t}")
     users = {}
     for f in filaments:
         t = resolved.get(f["index"])
@@ -661,12 +678,12 @@ def warnings_for(filaments, spools, resolved, kind="ace"):
         msgs = []
         if t is not None and len(users.get(t, [])) > 1:
             others = ", ".join(str(i + 1) for i in users[t] if i != f["index"])
-            msgs.append(f"{name(t)} is also used by filament {others}")
+            msgs.append(f"{name(t)} 同时分配给耗材 {others}" if zh else f"{name(t)} is also used by filament {others}")
         if sp is not None and not sp.get("ready") and kind == "wm":
-            msgs.append(f"{name(t)} shows empty: load filament before you start")
+            msgs.append(f"{name(t)} 无料，请在打印前装入耗材" if zh else f"{name(t)} shows empty: load filament before you start")
         if sp is not None and sp.get("ready") and f.get("colour") and sp.get("colour") \
                 and color_distance(f["colour"], sp["colour"]) > COLOUR_WARN:
-            msgs.append(f"colour differs from {name(t)}")
+            msgs.append(f"颜色与 {name(t)} 不同" if zh else f"colour differs from {name(t)}")
         if msgs:
             out[f["index"]] = msgs
     return out
@@ -790,13 +807,13 @@ def _config(cap):
     return cfg if isinstance(cfg, dict) else {}
 
 
-PANEL_HTML = r"""
+_PANEL_TEMPLATE = r"""
 <style>
-  body { margin: 0; padding: 10px; font-size: 13px; }
+  body { overflow-wrap: anywhere; margin: 0; padding: 10px; font-size: 13px; }
   h3 { margin: 0 0 2px; font-size: 14px; }
   .muted { color: var(--orca-muted); font-size: 12px; }
   .bar { display: flex; gap: 6px; align-items: center; margin: 8px 0; flex-wrap: wrap; }
-  .row { display: grid; grid-template-columns: 18px 1fr; gap: 6px 8px; align-items: center;
+  .row { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 6px 8px; align-items: center;
          padding: 7px 0; border-top: 1px solid var(--orca-border); }
   .dot { width: 16px; height: 16px; border-radius: 50%; border: 1px solid var(--orca-border); }
   .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -821,40 +838,42 @@ PANEL_HTML = r"""
   .err { color: #e05050; margin-top: 6px; }
   label.chk { display: flex; gap: 6px; align-items: center; margin-top: 10px; }
   .pgrid { display: grid; grid-template-columns: 1fr 90px; gap: 5px 8px; align-items: center; margin-top: 8px; }
-  .pgrid input { width: 90px; }
+  .pgrid input { width: 90px; box-sizing: border-box; }
+  #p_preview { overflow-x: auto; }
+  .dd-btn { box-sizing: border-box; }
   table.pv { border-collapse: collapse; margin-top: 4px; }
   table.pv td, table.pv th { border: 1px solid var(--orca-border); padding: 2px 6px; text-align: right; font-weight: normal; }
 </style>
-<h3 id="title">Spools and toolheads</h3>
-<div class="muted" id="host">Printer: …</div>
+<h3 id="title">[[Spools and toolheads]]</h3>
+<div class="muted" id="host">[[Printer: …]]</div>
 <div class="bar">
-  <input type="text" id="host_in" placeholder="Printer address, e.g. 10.11.88.77" style="flex:1; min-width:120px">
-  <button type="button" id="host_save">Save address</button>
+  <input type="text" id="host_in" placeholder="[[Printer address, e.g. printer.local]]" style="flex:1; min-width:120px">
+  <button type="button" id="host_save">[[Save address]]</button>
 </div>
 <div class="bar">
-  <button type="button" id="refresh">Refresh</button>
-  <button type="button" id="reset" class="quiet">All auto</button>
+  <button type="button" id="refresh">[[Refresh]]</button>
+  <button type="button" id="reset" class="quiet">[[All auto]]</button>
 </div>
 <div class="muted" id="status"></div>
 <div id="rows"></div>
-<label class="chk"><input type="checkbox" id="enabled"> Write this map into G-code when sending</label>
-<div class="muted" style="margin-top:6px" id="what">When ticked, your picks are written as one line near the top of the G-code, so the printer uses them at print start. Untick it to send the file as sliced.</div>
-<div class="muted" style="margin-top:6px"><b>One-time setup:</b> switch Orca to Advanced mode, open Process › Others › Slicing Pipeline Plugin, add “Spool and Toolhead Map” and save the process preset (for each process preset you print with). Without this step nothing is written, even when the box is ticked.</div>
+<label class="chk"><input type="checkbox" id="enabled">[[ Write this map into G-code when sending]]</label>
+<div class="muted" style="margin-top:6px" id="what">[[When ticked, your picks are written as one line near the top of the G-code, so the printer uses them at print start. Untick it to send the file as sliced.]]</div>
+<div class="muted" style="margin-top:6px"><b>[[One-time setup:]]</b>[[ switch Orca to Advanced mode, open Process › Others › Slicing Pipeline Plugin, add “Spool and Toolhead Map” and save the process preset (for each process preset you print with). Without this step nothing is written, even when the box is ticked.]]</div>
 <div class="muted" id="last"></div>
 <div id="purgebox" style="display:none">
-  <h3 style="margin-top:14px">Purge length (ACE Pro)</h3>
-  <label class="chk"><input type="checkbox" id="p_enabled"> Write purge lengths into G-code</label>
-  <div class="muted" style="margin-top:4px">Orca's flush volumes become <code>ACE_SET_PURGE_AMOUNT</code> before each tool change. Needs <code>purge_multiplier: 1.0</code> in acepro_setting.cfg.</div>
+  <h3 style="margin-top:14px">[[Purge length (ACE Pro)]]</h3>
+  <label class="chk"><input type="checkbox" id="p_enabled">[[ Write purge lengths into G-code]]</label>
+  <div class="muted" style="margin-top:4px">[[Orca's flush volumes become ]]<code>ACE_SET_PURGE_AMOUNT</code>[[ before each tool change. Needs ]]<code>purge_multiplier: 1.0</code>[[ in acepro_setting.cfg.]]</div>
   <div class="pgrid">
-    <label>Multiplier</label><input type="number" step="0.1" min="0" id="p_multiplier">
-    <label>Speed (mm/min)</label><input type="number" step="10" min="30" id="p_speed">
-    <label>Min (mm)</label><input type="number" step="1" min="0" id="p_min_mm">
-    <label>Max (mm)</label><input type="number" step="10" min="0" id="p_max_mm">
-    <label>Reset length (mm)</label><input type="number" step="1" min="0" id="p_reset_mm">
+    <label>[[Multiplier]]</label><input type="number" step="0.1" min="0" id="p_multiplier">
+    <label>[[Speed (mm/min)]]</label><input type="number" step="10" min="30" id="p_speed">
+    <label>[[Min (mm)]]</label><input type="number" step="1" min="0" id="p_min_mm">
+    <label>[[Max (mm)]]</label><input type="number" step="10" min="0" id="p_max_mm">
+    <label>[[Reset length (mm)]]</label><input type="number" step="1" min="0" id="p_reset_mm">
   </div>
-  <label class="chk"><input type="checkbox" id="p_reset_lines"> Reset to this length at the start and end of the file</label>
-  <div class="muted" style="margin-top:4px">Reset length must equal <code>default_color_change_purge_length</code> in acepro_setting.cfg.</div>
-  <div class="muted" style="margin-top:8px"><b>Preview</b> (mm of filament, from row to column)</div>
+  <label class="chk"><input type="checkbox" id="p_reset_lines">[[ Reset to this length at the start and end of the file]]</label>
+  <div class="muted" style="margin-top:4px">[[Reset length must equal ]]<code>default_color_change_purge_length</code>[[ in acepro_setting.cfg.]]</div>
+  <div class="muted" style="margin-top:8px"><b>[[Preview]]</b>[[ (mm of filament, from row to column)]]</div>
   <div id="p_preview" class="muted"></div>
   <div class="muted" id="p_last"></div>
 </div>
@@ -863,11 +882,11 @@ PANEL_HTML = r"""
 (function () {
   var state = null;
   function esc(v) { var s = document.createElement("span"); s.textContent = v == null ? "" : String(v); return s.innerHTML; }
-  function slotName(s) { return state.kind === "wm" ? "Toolhead " + (s.tool + 1) : "T" + s.tool; }
+  function slotName(s) { return state.kind === "wm" ? "[[Toolhead ]]" + (s.tool + 1) : "T" + s.tool; }
   function spoolLabel(s) {
     var where = (state.kind !== "wm" && state.units > 1) ? " (ACE " + (s.unit + 1) + ")" : "";
-    if (!s.ready) return slotName(s) + " · empty" + where;
-    return slotName(s) + " · " + (s.material || "?") + (s.temp ? " · " + s.temp + "°C" : "") + where;
+    if (!s.ready) return slotName(s) + "[[ · empty]]" + where;
+    return slotName(s) + " · " + ((!s.material || /^unknown$/i.test(s.material)) ? "[[Unknown]]" : s.material) + (s.temp ? " · " + s.temp + "°C" : "") + where;
   }
   function swatch(c) {
     return c ? '<span class="sw" style="background:' + esc(c) + '"></span>' : '<span class="sw none"></span>';
@@ -879,27 +898,27 @@ PANEL_HTML = r"""
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeAll(); });
   function render() {
     if (!state) return;
-    document.getElementById("host").textContent = "Printer " + (state.printer_id ? "“" + state.printer_id + "” " : "") + ": " +
-      (state.host || "no address yet (type it below)") + (state.refreshed ? " · read " + state.refreshed : "");
+    document.getElementById("host").textContent = "[[Printer ]]" + (state.printer_id ? "“" + state.printer_id + "” " : "") + ": " +
+      (state.host || "[[no address yet (type it below)]]") + (state.refreshed ? "[[ · read ]]" + state.refreshed : "");
     var hin = document.getElementById("host_in");
     if (document.activeElement !== hin) hin.value = state.host_saved || "";
-    document.getElementById("title").textContent = state.kind === "wm" ? "WonderMaker toolheads" :
-      (state.kind === "ace" ? "ACE Pro spools" : "Spools and toolheads");
+    document.getElementById("title").textContent = state.kind === "wm" ? "[[WonderMaker toolheads]]" :
+      (state.kind === "ace" ? "[[ACE Pro spools]]" : "[[Spools and toolheads]]");
     document.getElementById("enabled").checked = !!state.enabled;
-    var macro = state.kind === "wm" ? "WM_SET_TOOL_MAP" : (state.kind === "ace" ? "ACE_SET_TOOL_MAP" : "WM_SET_TOOL_MAP or ACE_SET_TOOL_MAP");
-    document.getElementById("what").textContent = "When ticked, your picks are written as one line (" + macro +
-      ") near the top of the G-code, so the printer uses them at print start. Untick it to send the file as sliced.";
+    var macro = state.kind === "wm" ? "WM_SET_TOOL_MAP" : (state.kind === "ace" ? "ACE_SET_TOOL_MAP" : "[[WM_SET_TOOL_MAP or ACE_SET_TOOL_MAP]]");
+    document.getElementById("what").textContent = "[[When ticked, your picks are written as one line (]]" + macro +
+      "[[) near the top of the G-code, so the printer uses them at print start. Untick it to send the file as sliced.]]";
     document.getElementById("error").textContent = state.error || "";
-    document.getElementById("last").textContent = state.last ? "Last G-code: " + state.last : "";
+    document.getElementById("last").textContent = state.last ? "[[Last G-code: ]]" + state.last : "";
     var html = "";
-    if (!state.filaments.length) html = '<div class="muted">No filaments in this project.</div>';
+    if (!state.filaments.length) html = '<div class="muted">[[No filaments in this project.]]</div>';
     state.filaments.forEach(function (f) {
       var choice = state.choices[String(f.index)] || "auto";
       var target = state.resolved[String(f.index)];
       var sp = state.spools.filter(function (s) { return s.tool === target; })[0];
       var asSliced = state.spools.filter(function (s) { return s.tool === f.index; })[0];
-      var items = [{ value: "auto", colour: sp && sp.ready ? sp.colour : "", label: "Auto" + (sp ? " → " + spoolLabel(sp) : "") },
-                   { value: "sliced", colour: asSliced && asSliced.ready ? asSliced.colour : "", label: "As sliced (" + (state.kind === "wm" ? "Toolhead " + (f.index + 1) : "T" + f.index) + ")" }];
+      var items = [{ value: "auto", colour: sp && sp.ready ? sp.colour : "", label: "[[Auto]]" + (sp ? " → " + spoolLabel(sp) : "") },
+                   { value: "sliced", colour: asSliced && asSliced.ready ? asSliced.colour : "", label: "[[As sliced (]]" + (state.kind === "wm" ? "[[Toolhead ]]" + (f.index + 1) : "T" + f.index) + ")" }];
       state.spools.forEach(function (s) {
         items.push({ value: String(s.tool), colour: s.ready ? s.colour : "", label: spoolLabel(s), off: !s.ready && state.kind !== "wm" });
       });
@@ -913,14 +932,14 @@ PANEL_HTML = r"""
                '<div class="dd-list">' + list + '</div></div>';
       var warn = "";
       if (sp && f.type && sp.material && f.type.toUpperCase().replace(/\s/g, "") !== sp.material.toUpperCase().replace(/\s/g, ""))
-        warn = '<div class="hint warn">Sliced for ' + esc(f.type) + ', ' + (state.kind === "wm" ? "toolhead holds " : "spool is ") + esc(sp.material) + '</div>';
+        warn = '<div class="hint warn">[[Sliced for ]]' + esc(f.type) + ', ' + (state.kind === "wm" ? "[[toolhead holds ]]" : "[[spool is ]]") + esc(sp.material) + '</div>';
       html += '<div class="row"><div class="dot" style="background:' + esc(f.colour || "#888") + '"></div>' +
-              '<div class="name">Filament ' + (f.index + 1) + ' · ' + esc(f.type || "?") +
+              '<div class="name">[[Filament ]]' + (f.index + 1) + ' · ' + esc(f.type || "?") +
               (f.name ? ' <span class="muted">' + esc(f.name) + '</span>' : '') + '</div>' +
               dd +
               ((state.warnings[String(f.index)] || []).map(function (w) { return '<div class="hint warn">' + esc(w) + '</div>'; }).join('')) +
               (sp ? '<div class="hint"><span class="dot" style="display:inline-block;width:10px;height:10px;vertical-align:middle;background:' +
-                    esc(sp.colour) + '"></span> prints from ' + esc(spoolLabel(sp)) + '</div>' : '') + warn + '</div>';
+                    esc(sp.colour) + '"></span>[[ prints from ]]' + esc(spoolLabel(sp)) + '</div>' : '') + warn + '</div>';
     });
     document.getElementById("rows").innerHTML = html;
     renderPurge();
@@ -953,7 +972,7 @@ PANEL_HTML = r"""
       if (document.activeElement !== el) el.value = state.purge[k];
     });
     var pv = state.purge_preview, t = "";
-    if (!pv) t = "Flush volumes not found for this project.";
+    if (!pv) t = "[[Flush volumes not found for this project.]]";
     else {
       // colour of the spool each filament prints from (the live colour read from the printer), else the project colour
       var cols = (state.filaments || []).map(function (f) {
@@ -968,7 +987,7 @@ PANEL_HTML = r"""
         }).join("") + "</table>";
     }
     document.getElementById("p_preview").innerHTML = t;
-    document.getElementById("p_last").textContent = state.purge_last ? "Last G-code: " + state.purge_last : "";
+    document.getElementById("p_last").textContent = state.purge_last ? "[[Last G-code: ]]" + state.purge_last : "";
   }
   function sendPurge() {
     var v = { enabled: document.getElementById("p_enabled").checked, reset_lines: document.getElementById("p_reset_lines").checked };
@@ -982,16 +1001,16 @@ PANEL_HTML = r"""
   function stamp() { var d = new Date(); return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2) + ":" + ("0" + d.getSeconds()).slice(-2); }
   function status(t) { document.getElementById("status").textContent = t; }
   function send(msg) {
-    status("Sent " + msg.command + " at " + stamp() + " …");
+    status("[[Sent ]]" + msg.command + "[[ at ]]" + stamp() + " …");
     if (waiting) clearTimeout(waiting);
     waiting = setTimeout(function () {
-      status("No answer from the plugin to " + msg.command + " (sent " + stamp() + "). The message did not arrive or the plugin is stuck.");
+      status("[[No answer from the plugin to ]]" + msg.command + "[[ (sent ]]" + stamp() + "[[). The message did not arrive or the plugin is stuck.]]");
     }, 6000);
     orca.postMessage(msg);
   }
   orca.onMessage(function (m) {
     if (!m) return;
-    if (m.command === "state") { if (waiting) { clearTimeout(waiting); waiting = null; } status("Answer received " + stamp()); state = m; render(); }
+    if (m.command === "state") { if (waiting) { clearTimeout(waiting); waiting = null; } status("[[Answer received ]]" + stamp()); state = m; render(); }
     if (m.command === "plugin_error") { if (waiting) { clearTimeout(waiting); waiting = null; } status(""); document.getElementById("error").textContent = m.error || ""; }
   });
   document.getElementById("refresh").addEventListener("click", function () { send({ command: "refresh" }); });
@@ -1012,6 +1031,81 @@ PANEL_HTML = r"""
 """
 
 
+# Orca installs a single script. English fallback tokens are expanded
+# before the host receives the template, never on live printer data.
+_PANEL_ZH = {
+    "Spools and toolheads": "料卷与工具头",
+    "Printer: …": "打印机：…",
+    "Printer address, e.g. printer.local": "打印机地址，例如 printer.local",
+    "Save address": "保存地址",
+    "Refresh": "刷新",
+    "All auto": "全部自动匹配",
+    " Write this map into G-code when sending": " 发送时将料位映射写入 G-code",
+    "When ticked, your picks are written as one line near the top of the G-code, so the printer uses them at print start. Untick it to send the file as sliced.": "勾选后，料位映射会写入 G-code 开头，并在开始打印时生效。取消勾选会按原切片结果发送。",
+    "One-time setup:": "启用映射：",
+    " switch Orca to Advanced mode, open Process › Others › Slicing Pipeline Plugin, add “Spool and Toolhead Map” and save the process preset (for each process preset you print with). Without this step nothing is written, even when the box is ticked.": "在 OrcaSlicer 高级模式下，打开「工艺 → 其他 → 切片流水线插件」，添加「Spool and Toolhead Map」并保存工艺预设。每个需要映射的工艺预设都要配置。只有加入此步骤后，勾选上方选项才会写入 G-code。",
+    "Purge length (ACE Pro)": "冲刷长度（ACE Pro）",
+    " Write purge lengths into G-code": " 将冲刷长度写入 G-code",
+    "Orca's flush volumes become ": "将 OrcaSlicer 的冲刷体积换算成耗材长度，并在每次换料前写入 ",
+    " before each tool change. Needs ": "。需在 acepro_setting.cfg 中设置 ",
+    " in acepro_setting.cfg.": "。",
+    "Multiplier": "倍率",
+    "Speed (mm/min)": "速度（mm/min）",
+    "Min (mm)": "最小长度（mm）",
+    "Max (mm)": "最大长度（mm）",
+    "Reset length (mm)": "恢复长度（mm）",
+    " Reset to this length at the start and end of the file": " 在 G-code 开头和结尾恢复到此长度",
+    "Reset length must equal ": "恢复长度应等于 acepro_setting.cfg 中的 ",
+    "Preview": "预览",
+    " (mm of filament, from row to column)": "（从行耗材换到列耗材，单位 mm）",
+    "Toolhead ": "工具头 ",
+    " · empty": " · 无料",
+    "Unknown": "未知",
+    "Printer ": "打印机 ",
+    "no address yet (type it below)": "尚未设置地址，请在下方填写",
+    " · read ": " · 读取于 ",
+    "WonderMaker toolheads": "WonderMaker 工具头",
+    "ACE Pro spools": "ACE Pro 料卷",
+    "WM_SET_TOOL_MAP or ACE_SET_TOOL_MAP": "WM_SET_TOOL_MAP 或 ACE_SET_TOOL_MAP",
+    "When ticked, your picks are written as one line (": "勾选后，映射将以 ",
+    ") near the top of the G-code, so the printer uses them at print start. Untick it to send the file as sliced.": " 写入 G-code 开头并在开印时生效。取消勾选则按切片结果发送。",
+    "Last G-code: ": "上次处理的 G-code：",
+    "No filaments in this project.": "当前项目没有耗材。",
+    "Auto": "自动匹配",
+    "As sliced (": "按切片结果 (",
+    "Sliced for ": "切片耗材为 ",
+    "toolhead holds ": "工具头耗材为 ",
+    "spool is ": "料卷耗材为 ",
+    "Filament ": "耗材 ",
+    " prints from ": " 使用 ",
+    "Flush volumes not found for this project.": "当前项目没有冲刷体积数据。",
+    "Sent ": "已发送请求 ",
+    " at ": "，时间 ",
+    "No answer from the plugin to ": "插件未回复请求 ",
+    " (sent ": "（发送时间 ",
+    "). The message did not arrive or the plugin is stuck.": "）。消息未送达或插件无响应，请重试。",
+    "Answer received ": "已收到回复 "
+}
+
+
+def _zh(cap):
+    return _config(cap).get("language", "zh-CN") == "zh-CN"
+
+
+def panel_html(language="zh-CN"):
+    messages = _PANEL_ZH if language == "zh-CN" else {}
+
+    def render(match):
+        source = match.group(1)
+        return messages.get(source) or source
+
+    return re.sub(r"\[\[(.*?)\]\]", render, _PANEL_TEMPLATE)
+
+
+PANEL_HTML = panel_html()
+
+
+
 class SpoolsPanel(orca.script.ScriptPluginCapabilityBase):
     panel = None
     error = ""
@@ -1020,7 +1114,7 @@ class SpoolsPanel(orca.script.ScriptPluginCapabilityBase):
         return "Spools and Toolheads"
 
     def get_default_config(self):
-        return {"printer_url": DEFAULT_PRINTER_URL, "timeout_s": DEFAULT_TIMEOUT_S, "open_on_start": True, "printer_kind": "auto"}
+        return {"language": "zh-CN", "printer_url": DEFAULT_PRINTER_URL, "timeout_s": DEFAULT_TIMEOUT_S, "open_on_start": True, "printer_kind": "auto"}
 
     # Orca's supported way to show a pane at startup: create it from on_load; the host waits until
     # the main window is on screen before docking it.
@@ -1033,15 +1127,16 @@ class SpoolsPanel(orca.script.ScriptPluginCapabilityBase):
 
     def execute(self):
         if self._open():
-            return orca.ExecutionResult.success("Spools and Toolheads panel opened.")
-        return orca.ExecutionResult.success("Spools and Toolheads panel is already open.")
+            return orca.ExecutionResult.success("已打开料卷与工具头面板。" if _zh(self) else "Spools and Toolheads panel opened.")
+        return orca.ExecutionResult.success("料卷与工具头面板已打开。" if _zh(self) else "Spools and Toolheads panel is already open.")
 
     def _open(self):
         if self.panel is not None and self.panel.is_open():
             self.panel.show()
             return False
         self.panel = orca.host.ui.create_dock_panel(
-            html=PANEL_HTML, title="Spools and Toolheads", width=330, height=520,
+            html=panel_html("zh-CN" if _zh(self) else "en"),
+            title="料卷与工具头" if _zh(self) else "Spools and Toolheads", width=330, height=520,
             on_message=self.on_message, on_close=self.on_close, dock="right")
         return True
 
@@ -1063,8 +1158,9 @@ class SpoolsPanel(orca.script.ScriptPluginCapabilityBase):
         STATE["printer_key"] = (self._printer_id(), base)
         if not base:
             pid = self._printer_id()
-            self.error = ("No address for printer" + (f" “{pid}”" if pid else "") +
-                          ". Type it in the box at the top (for example 10.11.88.77) and press Save address.")
+            printer = f" “{pid}”" if pid else ""
+            self.error = (f"打印机{printer} 尚未设置地址。请在顶部输入地址并点击「保存地址」。" if _zh(self) else
+                          f"No address for printer{printer}. Type it in the box at the top and press Save address.")
             return
         cfg = _config(self)
         try:
@@ -1077,10 +1173,12 @@ class SpoolsPanel(orca.script.ScriptPluginCapabilityBase):
                 STATE["choices"], STATE["signature"] = {}, []
                 restore_picks(base, _current_project())
         except PermissionError as e:
-            self.error = f"OrcaSlicer blocked the network request ({e}). Allow it when asked, then Refresh."
+            self.error = f"OrcaSlicer 已阻止网络请求（{e}）。请按提示授权后刷新。" if _zh(self) else f"OrcaSlicer blocked the network request ({e}). Allow it when asked, then Refresh."
             log_line(f"read {base} printer={self._printer_id()!r} BLOCKED: {e}")
         except Exception as e:  # noqa: BLE001 - shown to the user
-            self.error = f"Could not read the spools or toolheads from {base}: {e}"
+            reason = _PRINTER_ERRORS_ZH.get(str(e)) or str(e)
+            self.error = (f"无法从 {base} 读取料卷或工具头信息：{reason}" if _zh(self)
+                          else f"Could not read the spools or toolheads from {base}: {e}")
             log_line(f"read {base} printer={self._printer_id()!r} FAILED: {type(e).__name__}: {e}")
 
     def _push(self):
@@ -1097,6 +1195,8 @@ class SpoolsPanel(orca.script.ScriptPluginCapabilityBase):
         if line != STATE.get("last_show"):
             STATE["last_show"] = line
             log_line(line)
+        # The panel and the slicing step have separate language preferences.
+        lang = "zh-CN" if _zh(self) else "en"
         self.panel.post({
             "command": "state",
             "printer_id": self._printer_id(),
@@ -1106,16 +1206,16 @@ class SpoolsPanel(orca.script.ScriptPluginCapabilityBase):
             "filaments": filaments,
             "spools": STATE["spools"],
             "kind": STATE["kind"],
-            "warnings": {str(k): v for k, v in warnings_for(filaments, STATE["spools"], resolved, STATE["kind"]).items()},
+            "warnings": {str(k): v for k, v in warnings_for(filaments, STATE["spools"], resolved, STATE["kind"], zh=lang == "zh-CN").items()},
             "units": len({s["unit"] for s in STATE["spools"]}) or 1,
             "choices": STATE["choices"],
             "resolved": {str(k): v for k, v in resolved.items()},
             "enabled": STATE["enabled"],
             "error": self.error,
-            "last": STATE["last_written"],
+            "last": STATE["last_written"].get(lang, ""),
             "purge": load_purge(),
             "purge_preview": purge_preview(),
-            "purge_last": STATE["last_purge"],
+            "purge_last": STATE["last_purge"].get(lang, ""),
         })
 
     # Runs on the UI thread.
@@ -1129,7 +1229,7 @@ class SpoolsPanel(orca.script.ScriptPluginCapabilityBase):
         except Exception as e:  # noqa: BLE001 - show it in the panel instead of failing silently
             import traceback
             log_line("panel error: " + traceback.format_exc().replace("\n", " | "))
-            self.error = f"Plugin error in '{command}': {type(e).__name__}: {e}"
+            self.error = f"处理请求「{command}」时出错：{type(e).__name__}: {e}" if _zh(self) else f"Plugin error in '{command}': {type(e).__name__}: {e}"
             try:
                 if self.panel is not None:
                     self.panel.post({"command": "plugin_error", "error": self.error})
@@ -1177,19 +1277,22 @@ class SpoolToolheadMap(orca.slicing.SlicingPipelineCapabilityBase):
         return "Spool and Toolhead Map"
 
     def get_default_config(self):
-        return {"printer_url": DEFAULT_PRINTER_URL, "timeout_s": DEFAULT_TIMEOUT_S, "live_lookup": True, "printer_kind": "auto"}
+        return {"language": "zh-CN", "printer_url": DEFAULT_PRINTER_URL, "timeout_s": DEFAULT_TIMEOUT_S, "live_lookup": True, "printer_kind": "auto"}
 
     def execute(self, ctx):
         if ctx.step != orca.slicing.Step.psGCodePostProcess:
             return orca.ExecutionResult.success()
         if not ctx.gcode_path:
-            return orca.ExecutionResult.success("Spool and Toolhead Map: no G-code path")
+            return orca.ExecutionResult.success("映射步骤缺少 G-code 路径" if _zh(self) else "Spool and Toolhead Map: no G-code path")
         log_line(f"slicing step: started for {short_name(ctx.output_name)!r}")
+        cfg = _config(self)
+        zh = cfg.get("language", "zh-CN") == "zh-CN"
+        lang = "zh-CN" if zh else "en"
+        prefix = "映射结果：" if zh else "Spool and Toolhead Map: "
         if not STATE["enabled"]:
             log_line("slicing step: skipped, disabled in the panel")
-            return orca.ExecutionResult.success("Spool and Toolhead Map: disabled in the Spools and Toolheads panel")
+            return orca.ExecutionResult.success("已在料卷与工具头面板中关闭映射" if zh else "Spool and Toolhead Map: disabled in the Spools and Toolheads panel")
 
-        cfg = _config(self)
         filaments = project_filaments(
             parse_config_list(ctx.config_value("filament_colour")),
             parse_config_list(ctx.config_value("filament_type")),
@@ -1198,7 +1301,7 @@ class SpoolToolheadMap(orca.slicing.SlicingPipelineCapabilityBase):
         with open(ctx.gcode_path, "r", encoding="utf-8", errors="replace") as f:
             lines = f.readlines()
         if any(line.startswith(m) for line in lines[:400] for m in KINDS.values()):
-            return orca.ExecutionResult.success("Spool and Toolhead Map: already present")
+            return orca.ExecutionResult.success("文件中已有映射，跳过写入" if zh else "Spool and Toolhead Map: already present")
         used = tools_in_gcode(lines) or [0]
 
         spools, kind = [], ""
@@ -1220,8 +1323,11 @@ class SpoolToolheadMap(orca.slicing.SlicingPipelineCapabilityBase):
             kind = STATE["kind"]
         if kind not in KINDS:
             # Unknown printer: write nothing. A macro the printer does not have would stop the print.
-            STATE["last_written"] = "printer not recognised (no ACE Pro, no WonderMaker sensors) - G-code left as sliced"
-            return orca.ExecutionResult.success("Spool and Toolhead Map: " + STATE["last_written"])
+            STATE["last_written"] = {
+                "en": "printer not recognised (no ACE Pro, no WonderMaker sensors) - G-code left as sliced",
+                "zh-CN": "未识别到 ACE Pro 或 WonderMaker 传感器，保留原始 G-code",
+            }
+            return orca.ExecutionResult.success(prefix + STATE["last_written"][lang])
         name = {"ace": "ACE", "wm": "WonderMaker"}[kind]
 
         if not STATE["choices"] and not STATE["signature"]:
@@ -1229,7 +1335,8 @@ class SpoolToolheadMap(orca.slicing.SlicingPipelineCapabilityBase):
         sig_ok = STATE.get("signature") == _signature(filaments)
         choices = STATE["choices"] if sig_ok else {}
         if not spools and not any(str(c).isdigit() for c in choices.values()):
-            STATE["last_written"] = f"no {name} data - printed as sliced"
+            log_summary = f"no {name} data - printed as sliced"
+            STATE["last_written"] = {"en": log_summary, "zh-CN": f"无 {name} 数据，按切片结果打印"}
             ident = ",".join(f"{t}:{t}" for t in range(HEADS)) if kind == "wm" else ""
             new_lines = [
                 f"; Spool and Toolhead Mapper: no {name} data (open the Spools and Toolheads panel and Refresh) - as sliced\n",
@@ -1241,7 +1348,10 @@ class SpoolToolheadMap(orca.slicing.SlicingPipelineCapabilityBase):
             for t in used:
                 mapping.setdefault(t, t)
             summary = describe(mapping, filaments, spools, kind)
-            STATE["last_written"] = f"{short_name(ctx.output_name) or 'G-code'}: {summary}"
+            display = describe(mapping, filaments, spools, kind, zh=True)
+            filename = short_name(ctx.output_name) or "G-code"
+            log_summary = f"{filename}: {summary}"
+            STATE["last_written"] = {"en": log_summary, "zh-CN": f"{filename}: {display}"}
             new_lines = map_lines(mapping, ctx.output_name, summary, kind)
 
         lines = insert_before_first_command(lines, new_lines)
@@ -1249,14 +1359,16 @@ class SpoolToolheadMap(orca.slicing.SlicingPipelineCapabilityBase):
         if kind == "ace" and purge["enabled"]:
             try:
                 matrix, diameters, fm = purge_inputs(ctx.config_value, len(filaments))
-                lines, STATE["last_purge"] = apply_purge(lines, matrix, diameters, fm, purge)
+                lines, STATE["last_purge"] = _apply_purge(lines, matrix, diameters, fm, purge)
             except Exception as e:  # noqa: BLE001 - never lose the map because of the purge step
-                STATE["last_purge"] = f"purge step failed: {e}"
+                STATE["last_purge"] = {"en": f"purge step failed: {e}", "zh-CN": f"冲刷步骤失败：{e}"}
         with open(ctx.gcode_path, "w", encoding="utf-8") as f:
             f.writelines(lines)
-        log_line(f"slicing step: kind={kind} file={short_name(ctx.output_name)!r} wrote: {STATE['last_written']}")
-        extra = f"; purge: {STATE['last_purge']}" if STATE["last_purge"] and kind == "ace" and purge["enabled"] else ""
-        return orca.ExecutionResult.success("Spool and Toolhead Map: " + STATE["last_written"] + extra)
+        log_line(f"slicing step: kind={kind} file={short_name(ctx.output_name)!r} wrote: {log_summary}")
+        extra = ""
+        if STATE["last_purge"] and kind == "ace" and purge["enabled"]:
+            extra = ("，冲刷：" if zh else "; purge: ") + STATE["last_purge"][lang]
+        return orca.ExecutionResult.success(prefix + STATE["last_written"][lang] + extra)
 
 
 @orca.plugin

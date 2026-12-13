@@ -5,6 +5,7 @@ an extruder-only retract slips against it (on a Kobra X, 100 mm of retract
 moved the filament about 40 mm and pulled on the toolhead's inlet fitting).
 The protocol says whether a unit needs this: an ACE1 lets go by itself.
 """
+from .i18n import tr
 from contextlib import contextmanager
 
 # How long the ACE has to acknowledge the start or the stop.
@@ -25,8 +26,7 @@ def rollback_assist(instance, slot):
     name = f"ACE[{instance.instance_num}]"
     _send_and_confirm(instance, start, f"start rollback assist on slot {slot}")
     instance.gcode.respond_info(
-        f"{name}: Rollback assist on slot {slot} - the ACE follows the "
-        f"extruder's retract")
+        tr("{0}: Rollback assist on slot {1} - the ACE follows the extruder's retract", name, slot))
     try:
         yield
     finally:
@@ -36,7 +36,7 @@ def rollback_assist(instance, slot):
         # The ACE2 is busy while assisting; the next command waits for it.
         instance.wait_ready()
         instance.gcode.respond_info(
-            f"{name}: Rollback assist on slot {slot} stopped")
+            tr('{0}: Rollback assist on slot {1} stopped', name, slot))
 
 
 def _send_and_confirm(instance, request, what):
@@ -50,5 +50,4 @@ def _send_and_confirm(instance, request, what):
     if not response or response.get("code") != 0:
         detail = response.get("msg", "no message") if response else "no answer"
         raise ValueError(
-            f"ACE[{instance.instance_num}]: could not {what} ({detail}) - "
-            f"the extruder would slip against the ACE's clamp")
+            tr("ACE[{0}]: could not {1} ({2}) - the extruder would slip against the ACE's clamp", instance.instance_num, what, detail))

@@ -1,0 +1,337 @@
+# ========== ACE Pro G-code 命令示例 ==========
+#
+# 本文件保留上游示例，含调试、清空和运动操作，切勿整段执行。先核对版本和本机宏。
+# 详见 ARCHITECTURE.zh-CN.md，英文版见 example_cmds.txt
+#
+
+# ========== 工具选择 ==========
+# 按编号选择工具
+# 对应关系为 T0-T3→ace0，T4-T7→ace1，T8-T11→ace2，T12-T15→ace3
+
+T0                          # 选择工具 0（实例 0 的料位 0）
+T1                          # 选择工具 1（实例 0 的料位 1）
+T4                          # 选择工具 4（实例 1 的料位 0）
+T7                          # 选择工具 7（实例 1 的料位 3）
+
+# ========== 手动送丝与回抽 ==========
+
+# 按工具编号送丝
+ACE_FEED T=0 LENGTH=100 SPEED=60           # 工具 0 以 60 mm/s 送丝 100 mm
+ACE_FEED T=4 LENGTH=50                     # 工具 4 以默认速度送丝 50 mm
+
+# 按实例和本地料位送丝
+ACE_FEED INSTANCE=0 INDEX=1 LENGTH=100 SPEED=60    # 从实例 0 的料位 1 送丝
+ACE_FEED INSTANCE=1 INDEX=3 LENGTH=50              # 从实例 1 的料位 3 送丝
+
+# 停止送丝
+ACE_STOP_FEED T=0                          # 停止工具 0 送丝
+ACE_STOP_FEED INSTANCE=0 INDEX=2           # 停止实例 0 的料位 2 送丝
+
+# 回抽耗材
+ACE_RETRACT T=0 LENGTH=50 SPEED=40         # 工具 0 以 40 mm/s 回抽 50 mm
+ACE_RETRACT INSTANCE=1 INDEX=2 LENGTH=100  # 实例 1 的料位 2 回抽 100 mm
+
+# 停止回抽
+ACE_STOP_RETRACT T=0                       # 停止工具 0 回抽
+ACE_STOP_RETRACT INSTANCE=0 INDEX=1        # 停止实例 0 的料位 1 回抽
+
+# ========== 智能退料与进料 ==========
+
+# 首次未退出时尝试其他策略
+ACE_SMART_UNLOAD TOOL=0                    # 工具 0 退料，依次尝试料位 0、其他料位及其他实例
+ACE_SMART_UNLOAD                           # 当前工具退料，默认使用当前索引
+
+# 智能进料，将非空料位送至 RDM 传感器
+ACE_SMART_LOAD                             # 逐一送至 RDM 传感器核验
+
+# 完全退出料位中的耗材
+ACE_FULL_UNLOAD TOOL=0                     # 工具 0 完全退料
+ACE_FULL_UNLOAD TOOL=ALL                   # 所有工具完全退料
+ACE_FULL_UNLOAD                            # 当前工具完全退料
+
+# ========== 库存管理 ==========
+
+# 配置料位的材料、颜色和温度
+# 可用两种颜色写法
+# - 名称，如 RED、BLUE、WHITE、BLACK、ORANGE、ORCA
+# - RGB 数值 R,G,B（0–255）
+
+ACE_SET_SLOT T=0 COLOR=RED MATERIAL="PLA" TEMP=210
+    # 工具 0 使用红色 PLA，指定颜色名称，打印温度 210°C
+
+ACE_SET_SLOT T=0 COLOR="255,0,0" MATERIAL="PLA" TEMP=210
+    # 同上，使用 RGB 数值（255,0,0 为红色）
+
+ACE_SET_SLOT INSTANCE=0 INDEX=1 COLOR=GREEN MATERIAL="PETG" TEMP=240
+    # 实例 0 的料位 1 为绿色 PETG，240°C
+
+ACE_SET_SLOT INSTANCE=1 INDEX=2 COLOR=BLUE MATERIAL="ABS" TEMP=250
+    # 实例 1 的料位 2 为蓝色 ABS，250°C
+
+# 可用的颜色名称
+# BLACK, BLUE, BLUEISH, CYAN, DARK_GRAY, DARK_YELLOW, GRAY, GREEN, GREENISH,
+# LIGHT_GRAY, MAGENTA, ORANGE, RED, REDISH, YELLOW, WHITE, ORCA
+# 名称不区分大小写，RED、red、Red 都有效
+
+# 标记空料位
+ACE_SET_SLOT T=3 EMPTY=1                   # 将工具 3 标为空
+ACE_SET_SLOT INSTANCE=0 INDEX=0 EMPTY=1   # 清空实例 0 的料位 0
+
+# 查询所有料位
+ACE_QUERY_SLOTS                            # 显示所有实例的全部料位
+ACE_QUERY_SLOTS INSTANCE=0                 # 显示实例 0 的全部料位
+ACE_QUERY_SLOTS INSTANCE=1                 # 显示实例 1 的全部料位
+
+# 持久保存库存
+ACE_SAVE_INVENTORY                         # 保存所有实例
+ACE_SAVE_INVENTORY INSTANCE=0              # 保存实例 0 的库存
+
+# 重置库存
+ACE_RESET_PERSISTENT_INVENTORY INSTANCE=0  # 清空实例 0 的全部料位数据
+ACE_RESET_ACTIVE_TOOLHEAD INSTANCE=0       # 将活动工具索引重置为 -1
+
+# ========== 辅助送丝 ==========
+# 传感器检测到耗材时自动推送
+
+# 启用辅助送丝
+ACE_ENABLE_FEED_ASSIST T=0                 # 为工具 0 启用
+ACE_ENABLE_FEED_ASSIST INSTANCE=0 INDEX=1  # 为实例 0 的料位 1 启用
+
+# 禁用辅助送丝
+ACE_DISABLE_FEED_ASSIST T=0                # 为工具 0 禁用
+ACE_DISABLE_FEED_ASSIST INSTANCE=1 INDEX=2 # 为实例 1 的料位 2 禁用
+
+# ========== 调整速度 ==========
+# 动态调整送丝和回抽速度
+
+# 设置送丝速度
+ACE_SET_FEED_SPEED T=0 SPEED=80            # 工具 0 改为 80 mm/s
+ACE_SET_FEED_SPEED INSTANCE=0 INDEX=1 SPEED=100   # 实例 0 的料位 1 改为 100 mm/s
+
+# 设置回抽速度
+ACE_SET_RETRACT_SPEED T=0 SPEED=60         # 工具 0 改为 60 mm/s
+ACE_SET_RETRACT_SPEED INSTANCE=1 INDEX=3 SPEED=50  # 实例 1 的料位 3 改为 50 mm/s
+
+# ========== 自动续料 ==========
+# 检测到断料时切换到匹配的耗材
+
+# 启用或禁用自动续料
+ACE_ENABLE_ENDLESS_SPOOL                   # 启用自动切换
+ACE_DISABLE_ENDLESS_SPOOL                  # 关闭自动切换，断料后保持暂停
+
+# 设置匹配方式
+ACE_SET_ENDLESS_SPOOL_MODE MODE=exact      # 材料和颜色均须相同（默认）
+ACE_SET_ENDLESS_SPOOL_MODE MODE=material   # 只匹配材料，忽略颜色
+ACE_SET_ENDLESS_SPOOL_MODE MODE=next       # 选下一个就绪料位，忽略材料和颜色
+
+# 查询模式
+ACE_GET_ENDLESS_SPOOL_MODE                 # 显示当前匹配方式
+ACE_ENDLESS_SPOOL_STATUS                   # 显示自动续料配置
+
+# ========== RFID 库存同步 ==========
+# ACE 检测到变化时，将 RFID 数据同步到 Klipper 库存
+
+# 启用或禁用 RFID 同步
+ACE_ENABLE_RFID_SYNC                       # 所有实例启用
+ACE_ENABLE_RFID_SYNC INSTANCE=0            # 仅实例 0 启用
+
+ACE_DISABLE_RFID_SYNC                      # 所有实例禁用
+ACE_DISABLE_RFID_SYNC INSTANCE=1           # 仅实例 1 禁用
+
+# 查询 RFID 同步状态
+ACE_RFID_SYNC_STATUS                       # 显示所有实例状态
+ACE_RFID_SYNC_STATUS INSTANCE=0            # 仅显示实例 0 状态
+
+# ========== 烘干控制 ==========
+# 启动或停止烘干
+
+# 启动烘干
+ACE_START_DRYING TEMP=50 DURATION=240      # 所有料位以 50°C 烘干 240 分钟
+ACE_START_DRYING INSTANCE=0 TEMP=45 DURATION=180  # 仅烘干实例 0
+
+# 停止烘干
+ACE_STOP_DRYING                            # 停止所有实例的烘干
+ACE_STOP_DRYING INSTANCE=1                 # 仅停止实例 1 的烘干
+
+# ========== 冲刷设置 ==========
+
+# 设置换料时的冲刷参数
+ACE_SET_PURGE_AMOUNT PURGELENGTH=50 PURGESPEED=400
+    # 以 400 mm/min 冲刷 50 mm
+
+ACE_SET_PURGE_AMOUNT PURGELENGTH=75 PURGESPEED=500 INSTANCE=0
+    # 仅设置实例 0 的冲刷参数
+
+# ========== 状态与诊断 ==========
+
+# 获取当前工具编号
+ACE_GET_CURRENT_INDEX                      # 查询已加载的工具，-1 表示无
+
+# 获取 ACE 硬件状态
+ACE_GET_STATUS                             # 所有实例，紧凑 JSON
+ACE_GET_STATUS INSTANCE=0                  # 仅实例 0，紧凑 JSON
+ACE_GET_STATUS VERBOSE=1                   # 所有实例，详细可读文本
+ACE_GET_STATUS INSTANCE=0 VERBOSE=1        # 实例 0，详细列出全部字段
+
+# 重新连接串口
+ACE_RECONNECT                              # 重连所有实例
+ACE_RECONNECT INSTANCE=0                   # 仅重连实例 0
+
+# 连接状态和稳定性
+ACE_GET_CONNECTION_STATUS                  # 显示所有实例的连接状态
+# 历史示例，当前重连阈值见 CONNECTION_SUPERVISION.zh-CN.md
+# === ACE 连接状态 ===
+# ACE[0] 已连接（稳定）
+# ACE[1] 已断开，180 秒内重连 4/6 次，17 秒后重试
+
+# ========== 调试命令 ==========
+
+# 输出传感器状态
+ACE_DEBUG_SENSORS                          # 工具头传感器、RDM 传感器及路径是否畅通
+
+# 输出管理器和实例状态
+ACE_DEBUG_STATE                            # 工具映射、耗材位置和已加载工具
+
+# 检查料卷就绪状态
+ACE_DEBUG_CHECK_SPOOL_READY TOOL=0         # 测试工具 0 的料卷是否就绪
+
+# 注入传感器状态（仅隔离测试）
+ACE_DEBUG_INJECT_SENSOR_STATE TOOLHEAD=1 RDM=0
+    # 模拟工具头传感器已触发，RDM 未触发
+
+ACE_DEBUG_INJECT_SENSOR_STATE RESET=1      # 清除模拟状态，恢复真实传感器
+
+# 显示解析后的配置
+ACE_SHOW_INSTANCE_CONFIG                   # 显示所有实例的配置
+ACE_SHOW_INSTANCE_CONFIG INSTANCE=0        # 显示实例 0 的配置
+
+# 通用调试请求
+ACE_DEBUG INSTANCE=0 METHOD="get_status"   # 向 ACE 硬件发送原始调试请求
+
+# ========== 打印结束处理 ==========
+# 打印结束时由 Klipper 自动调用
+
+_ACE_HANDLE_PRINT_END                      # 执行打印结束流程
+                                           # 回抽、切料、退到停放位置
+
+# ========== 选料宏 ==========
+# 根据 ace_count 动态注册
+
+# ace_count=1 创建 T0、T1、T2、T3
+# ace_count=2 创建 T0 至 T7
+# ace_count=3 创建 T0 至 T11
+# ace_count=4 创建 T0 至 T15
+
+# 多实例示例
+T0   # 实例 0，料位 0
+T3   # 实例 0，料位 3
+T4   # 实例 1，料位 0
+T7   # 实例 1，料位 3
+
+# ========== Anycubic 切片软件兼容性 ==========
+
+# G9111 为历史启动宏，当前模板不提供，使用前须核对
+# 用于兼容 Anycubic 切片软件启动流程
+# 处理归零、热床网格、选料和可选冲刷
+
+G9111 BEDTEMP=60 EXTRUDERTEMP=200 TOOL=0
+    # 标准启动时加热热床和挤出机，选择 T0，始终冲刷
+
+G9111 BEDTEMP=60 EXTRUDERTEMP=200 TOOL=0 SKIP_PURGE_FOR_ALREADY_LOADED_TOOL=1
+    # 智能冲刷模式下，T0 已到喷嘴时跳过冲刷
+    # 检查 ace_current_index、ace_filament_pos 和传感器
+    # 连续使用同一工具打印时可节省时间
+
+# SKIP_PURGE_FOR_ALREADY_LOADED_TOOL 参数
+# 0 = 始终冲刷（默认）
+# 1 = 已进料时按以下条件决定是否跳过冲刷
+# 逐项检查
+# - ace_current_index 与请求的工具相同
+# - ace_filament_pos 为 "nozzle" 或 "toolhead"
+# - 工具头传感器已触发
+# 全部满足才跳过冲刷
+
+# Orca Slicer 起始 G-code 示例
+G9111 BEDTEMP=[first_layer_bed_temperature] EXTRUDERTEMP=[first_layer_temperature[initial_tool]] TOOL=[initial_tool] SKIP_PURGE_FOR_ALREADY_LOADED_TOOL=1
+
+# ========== 典型流程 ==========
+
+# 1. 启动
+ACE_QUERY_SLOTS                     # 核对库存已加载
+ACE_ENABLE_ENDLESS_SPOOL            # 启用断料后自动续料
+ACE_ENABLE_RFID_SYNC                # 启用 RFID 库存更新
+
+# 2. 打印前
+T0                                  # 加载首个工具，自动执行智能进料
+ACE_DEBUG_SENSORS                   # 确认耗材已到喷嘴
+
+# 3. 打印中
+# 通过 T<n> 自动换料
+# 自动检测断料并切换
+
+# 4. 打印后
+# 自动调用 _ACE_HANDLE_PRINT_END
+# - 将耗材回抽至分流器
+# - 切料
+# - 收回到停放位置
+# - 将活动工具设为 -1
+
+# ========== 配置参考（历史示例，以当前模板为准） ==========
+
+[ace]
+ace_count: 2                                 # ACE 台数（1–4）
+
+# 串口通信
+baud: 115200                                 # 串口波特率
+
+# 耗材路径
+parkposition_to_toolhead_length: 1000        # 分流器到工具头传感器（mm）
+parkposition_to_rdm_length: 150              # 分流器到 RMS 传感器（mm）
+
+# 移动速度
+feed_speed: 60                               # 默认送丝速度（mm/s）
+retract_speed: 50                            # 默认回抽速度（mm/s）
+toolhead_slow_loading_speed: 5               # 慢速进料至喷嘴（mm/s）
+
+# 冲刷设置
+default_color_change_purge_length: 50        # 冲刷长度（mm）
+default_color_change_purge_speed: 400        # 冲刷速度（mm/min）
+purge_multiplier: 1.0                        # 冲刷倍率（自动续料示例为 1.5 倍）
+
+# 安全限制
+total_max_feeding_length: 3000               # 报错前的最大送丝长度（mm）
+toolhead_retraction_length: 40               # 从喷嘴回抽的长度（mm）
+
+# 按实例覆盖，格式为“默认值,实例:覆盖值”
+feed_speed: "60,1:80"                        # 实例 0 为 60 mm/s，实例 1 为 80 mm/s
+retract_speed: "50,0:45,1:55"                # 实例 0 为 45，实例 1 为 55
+
+# ========== 进阶用法·按实例发送命令 ==========
+
+# 对支持的命令使用 INSTANCE 和 INDEX 指定目标
+
+# 从指定实例的料位送丝
+ACE_FEED INSTANCE=1 INDEX=2 LENGTH=100 SPEED=60
+
+# 从指定实例的料位回抽
+ACE_RETRACT INSTANCE=1 INDEX=2 LENGTH=100 SPEED=50
+
+# 为指定料位启用辅助送丝
+ACE_ENABLE_FEED_ASSIST INSTANCE=0 INDEX=3
+
+# 也可以用工具编号自动解析实例和料位
+ACE_FEED T=6 LENGTH=100                     # T6 对应实例 1 的料位 2
+ACE_RETRACT T=6 LENGTH=100                  # 等效于 INSTANCE=1 INDEX=2
+
+# ========== 参数解析优先级 ==========
+# 多数命令按以下顺序解析
+
+# 1. 显式指定 INSTANCE + INDEX
+#    ACE_FEED INSTANCE=0 INDEX=1 LENGTH=100
+
+# 2. 通过 T 或 TOOL 解析实例和料位
+# ACE_FEED T=0 LENGTH=100               # T0 → 实例 0，料位 0
+# ACE_FEED T=5 LENGTH=100               # T5 → 实例 1，料位 1
+
+# 3. 回退到实例 0
+# ACE_FEED LENGTH=100                   # 使用实例 0 的默认料位

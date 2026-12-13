@@ -1,4 +1,8 @@
+[简体中文](INSTALL.zh-CN.md) · [English home](../docs/README.en.md)
+
 # ACE Spool Mapper – OrcaSlicer 2.5 plugin
+
+For v1.1.2, follow the [current installation steps](../docs/README.en.md#53-ace-spool-mapper-plugin) for **Spool and Toolhead Mapper 0.7.2**. In OrcaSlicer 2.5.3, use the menu icon beside **File** → **Plugins** → **Install plugin** drop-down. Expand the plugin and check **Activate** for **Spools and Toolheads** alone to use only the panel. Set `language` to `en` in each part's **Config** for English and click **Save**. The two-part setup below is for writing mappings into G-code.
 
 > **New: one plugin for both printers.** [`spool_toolhead_mapper.py`](spool_toolhead_mapper.py) combines the ACE Spool Mapper (ACE Pro, acepro-any-klipper) and the WM Toolhead Mapper (WonderMaker ZR Ultra-S). It asks the printer (Moonraker) what it is: a printer with the `ace` object gets the ACE panel and `ACE_SET_TOOL_MAP`; a printer with the WonderMaker `filament0..3` sensors gets the toolhead panel and `WM_SET_TOOL_MAP`; any other printer is left alone (nothing is written into its G-code). Install it the same way as below (**Install local plugin**), enable its two parts (**Spools and Toolheads** and **Spool and Toolhead Map**), add **Spool and Toolhead Map** in Process > Others > Slicing Pipeline Plugin, and remove the older plugin first so the line is not written twice. It uses the print host of each printer preset, so set that on every printer preset.
 
@@ -14,7 +18,7 @@
 Pick which ACE Pro spool prints each OrcaSlicer filament, right in Orca. Works with
 **Upload and Print**, **Upload** and **Export G-code**.
 
-![ACE Spools panel](panel-preview.png)
+> **Legacy instructions below.** The older `ace_spool_mapper.py` and `panel-preview.png` are absent from v1.1.2. See the [current panel](spool-toolhead-mapper-ace.png) and follow the combined plugin instructions above.
 
 ## Needs
 

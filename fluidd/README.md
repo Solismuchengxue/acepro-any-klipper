@@ -1,3 +1,5 @@
+[简体中文](README.zh-CN.md) · [English home](../docs/README.en.md)
+
 # Fluidd ACE Pro panel
 
 > **⚠️ Use at your own risk.** This project is provided "as is", without warranty of any kind. The author and contributors are **not responsible for any damage** to your printer, ACE Pro units, electronics, prints or anything else, or for any injury or loss, caused by using or misusing these files. See the [Disclaimer](../README.md#disclaimer-use-at-your-own-risk).
@@ -31,7 +33,9 @@ Check the download: `sha256sum -c fluidd-v1.37.7-acepro.zip.sha256`
 ```
 git clone --branch v1.37.7 https://github.com/fluidd-core/fluidd
 cd fluidd && git apply ../fluidd-acepro.patch
-pnpm install && pnpm run build      # output in dist/
+git apply ../fluidd-acepro-i18n.patch
+pnpm install --frozen-lockfile
+pnpm run type-check && pnpm run build      # output in dist/
 ```
 
 The card expects the endless spool switch as `[output_pin endless_spool]` and the ACE switch as

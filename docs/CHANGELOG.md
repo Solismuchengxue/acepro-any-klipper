@@ -1,4 +1,8 @@
+[简体中文](CHANGELOG.zh-CN.md) · [English home](README.en.md)
+
 # Changelog
+
+> **Bilingual fork · M1 (unreleased).** The [M1 summary](milestones/M1_PLAN.md) covers bilingual installation, interfaces and documentation. The fork also fixes the missing default temperature sections for the second and third units. Read the [migration note](README.en.md#44-temperature-sensors) before updating. Versioned entries below describe upstream releases.
 
 ## 1.1.2 (OrcaSlicer plugin 0.7.2)
 

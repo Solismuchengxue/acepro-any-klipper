@@ -1,4 +1,8 @@
+[简体中文](ARCHITECTURE.zh-CN.md) · [English home](README.en.md)
+
 # ACE Pro Architecture Overview
+
+> **Version note.** Historical paths, examples and thresholds below are retained for reference. In v1.1.2, see [extras/ace](../extras/ace/), [config](../config/) and the [current supervision thresholds](CONNECTION_SUPERVISION.md). The bilingual fork localizes display text at component boundaries.
 
 ## System Overview
 

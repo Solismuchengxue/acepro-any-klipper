@@ -9,6 +9,7 @@ Responsibilities:
 - Port detection and enumeration
 """
 
+from .i18n import tr
 import select
 import serial
 import json
@@ -205,11 +206,11 @@ class AceSerialManager:
         if was_disabled:
             self.connection_state = "connecting"
             self.gcode.respond_info(
-                f"ACE[{self.instance_num}]: ACE Pro enabled - reconnecting"
+                tr('ACE[{0}]: ACE Pro enabled - reconnecting', self.instance_num)
             )
             baud = self._baud if self._baud else 115200
             self.gcode.respond_info(
-                f"ACE[{self.instance_num}]: Using baud rate: {baud}"
+                tr('ACE[{0}]: Using baud rate: {1}', self.instance_num, baud)
             )
             self.connect_to_ace(baud)
 
@@ -218,7 +219,7 @@ class AceSerialManager:
         self._ace_pro_enabled = False
         self.connection_state = "disabled"
         self.gcode.respond_info(
-            f"ACE[{self.instance_num}]: ACE Pro disabled - disconnecting"
+            tr('ACE[{0}]: ACE Pro disabled - disconnecting', self.instance_num)
         )
         self.disconnect()
 
@@ -468,8 +469,7 @@ class AceSerialManager:
         """
         if not self._ace_pro_enabled:
             self.gcode.respond_info(
-                f'ACE[{self.instance_num}]: ACE Pro disabled - '
-                f'not starting connection attempts'
+                tr('ACE[{0}]: ACE Pro disabled - not starting connection attempts', self.instance_num)
             )
             return
 
@@ -478,7 +478,7 @@ class AceSerialManager:
         def connect_callback(eventtime):
             if not self._ace_pro_enabled:
                 self.gcode.respond_info(
-                    f'ACE[{self.instance_num}]: ACE Pro disabled during connection attempt'
+                    tr('ACE[{0}]: ACE Pro disabled during connection attempt', self.instance_num)
                 )
                 return self.reactor.NEVER
 
@@ -507,8 +507,7 @@ class AceSerialManager:
                     self._reconnect_backoff = next_backoff
                 recent_count = len(self._reconnect_timestamps)
                 self.gcode.respond_info(
-                    f'ACE[{self.instance_num}]: Retry in {current_backoff:.0f}s '
-                    f'({recent_count} attempts in last {int(self.INSTABILITY_WINDOW)}s)'
+                    tr('ACE[{0}]: Retry in {1}s ({2} attempts in last {3}s)', self.instance_num, f'{current_backoff:.0f}', recent_count, f'{int(self.INSTABILITY_WINDOW)}')
                 )
                 return eventtime + current_backoff
 
@@ -526,7 +525,7 @@ class AceSerialManager:
         """Disconnect and schedule reconnection (only if ACE enabled)."""
         if not self._ace_pro_enabled:
             self.gcode.respond_info(
-                f'ACE[{self.instance_num}]: ACE Pro disabled - not reconnecting'
+                tr('ACE[{0}]: ACE Pro disabled - not reconnecting', self.instance_num)
             )
             return
 
@@ -542,25 +541,24 @@ class AceSerialManager:
 
         recent_count = len(self._reconnect_timestamps)
         self.gcode.respond_info(
-            f'ACE[{self.instance_num}]: (Re)connecting '
-            f'({recent_count} reconnects in last {int(self.INSTABILITY_WINDOW)}s)'
+            tr('ACE[{0}]: (Re)connecting ({1} reconnects in last {2}s)', self.instance_num, recent_count, f'{int(self.INSTABILITY_WINDOW)}')
         )
         self.connection_state = "reconnecting"
         self.disconnect()
 
         # Use provided delay parameter, or default to current backoff
         initial_delay = delay if delay is not None else self._reconnect_backoff
-        self.gcode.respond_info(f'ACE[{self.instance_num}]: Scheduling reconnect in {initial_delay:.0f}s')
+        self.gcode.respond_info(tr('ACE[{0}]: Scheduling reconnect in {1}s', self.instance_num, f'{initial_delay:.0f}'))
 
         def _reconnect_callback(eventtime):
             if not self._ace_pro_enabled:
                 self.gcode.respond_info(
-                    f'ACE[{self.instance_num}]: ACE Pro disabled during reconnect attempt'
+                    tr('ACE[{0}]: ACE Pro disabled during reconnect attempt', self.instance_num)
                 )
                 return self.reactor.NEVER
 
             if self.auto_connect(self.instance_num, self._baud):
-                self.gcode.respond_info(f'ACE[{self.instance_num}]: Connected')
+                self.gcode.respond_info(tr('ACE[{0}]: Connected', self.instance_num))
                 # Reset backoff on successful connect
                 self._reconnect_backoff = self._reconnect_backoff_floor()
                 return self.reactor.NEVER
@@ -583,8 +581,7 @@ class AceSerialManager:
                     self._reconnect_backoff = next_backoff
                 recent_count = len(self._reconnect_timestamps)
                 self.gcode.respond_info(
-                    f'ACE[{self.instance_num}]: Retry in {current_backoff:.0f}s '
-                    f'({recent_count} attempts in last {int(self.INSTABILITY_WINDOW)}s)'
+                    tr('ACE[{0}]: Retry in {1}s ({2} attempts in last {3}s)', self.instance_num, f'{current_backoff:.0f}', recent_count, f'{int(self.INSTABILITY_WINDOW)}')
                 )
                 return eventtime + current_backoff
 
@@ -597,7 +594,7 @@ class AceSerialManager:
         """Ensure a reconnect timer is scheduled if disconnected."""
         if self._ace_pro_enabled and not self.is_connected() and self.connect_timer is None:
             self.gcode.respond_info(
-                f'ACE[{self.instance_num}]: No active connect timer, scheduling reconnect'
+                tr('ACE[{0}]: No active connect timer, scheduling reconnect', self.instance_num)
             )
             self.reconnect(self._reconnect_backoff)
 
@@ -617,7 +614,7 @@ class AceSerialManager:
         ports = list(serial.tools.list_ports.comports())
         port = self.find_connection_port(instance, ports=ports)
         if port is None:
-            self.gcode.respond_info(f'ACE[{instance}]: No ACE device found')
+            self.gcode.respond_info(tr('ACE[{0}]: No ACE device found', instance))
             if self._first_port_miss_time is None:
                 try:
                     self._first_port_miss_time = self.reactor.monotonic()
@@ -636,7 +633,7 @@ class AceSerialManager:
 
         if not connected:
             self.gcode.respond_info(
-                f'ACE[{instance}]: auto_connect: Failed to connect to {port}, retrying in 1s'
+                tr('ACE[{0}]: auto_connect: Failed to connect to {1}, retrying in 1s', instance, port)
             )
             return False
 
@@ -806,7 +803,7 @@ class AceSerialManager:
         except (SerialException, OSError) as e:
             # OSError: the device left between the port scan and the open
             # (pyserial's DTR ioctl does not wrap it).
-            self.gcode.respond_info(f"ACE[{self.instance_num}]: Connection failed: {e}")
+            self.gcode.respond_info(tr('ACE[{0}]: Connection failed: {1}', self.instance_num, e))
             self._serial = None
         return False
 
@@ -1009,7 +1006,7 @@ class AceSerialManager:
 
         if not is_healthy:
             self.gcode.respond_info(
-                f"ACE[{self.instance_num}]: Communication unhealthy ({reason}), forcing reconnection"
+                tr('ACE[{0}]: Communication unhealthy ({1}), forcing reconnection', self.instance_num, reason)
             )
             # Clear the tracking counters before reconnecting
             self._comm_timeout_timestamps = []
@@ -1099,14 +1096,14 @@ class AceSerialManager:
         """
         if not self._ace_pro_enabled:
             self.gcode.respond_info(
-                f"ACE[{self.instance_num}]: Dropping request — ACE Pro is disabled"
+                tr('ACE[{0}]: Dropping request — ACE Pro is disabled', self.instance_num)
             )
             return
         try:
             normalized_request = self.protocol.normalize_request(request)
             self._queue.put([normalized_request, callback], timeout=1)
         except queue.Full:
-            self.gcode.respond_info(f"ACE[{self.instance_num}]: Request queue full!")
+            self.gcode.respond_info(tr('ACE[{0}]: Request queue full!', self.instance_num))
 
     def send_high_prio_request(self, request, callback):
         """
@@ -1118,7 +1115,7 @@ class AceSerialManager:
         """
         if not self._ace_pro_enabled:
             self.gcode.respond_info(
-                f"ACE[{self.instance_num}]: Dropping high-priority request — ACE Pro is disabled"
+                tr('ACE[{0}]: Dropping high-priority request — ACE Pro is disabled', self.instance_num)
             )
             return
         try:
@@ -1126,7 +1123,7 @@ class AceSerialManager:
             self._hp_queue.put([normalized_request, callback], timeout=1)
         except queue.Full:
             self.gcode.respond_info(
-                f"ACE[{self.instance_num}]: High-priority queue full!"
+                tr('ACE[{0}]: High-priority queue full!', self.instance_num)
             )
 
     def clear_queues(self):
@@ -1152,7 +1149,7 @@ class AceSerialManager:
     def _send_frame(self, request):
         """Send a serialized request frame."""
         if not self.is_connected():
-            self.gcode.respond_info(f"ACE[{self.instance_num}]: Serial not connected, skipping send")
+            self.gcode.respond_info(tr('ACE[{0}]: Serial not connected, skipping send', self.instance_num))
             return
 
         with self._lock:
@@ -1177,7 +1174,7 @@ class AceSerialManager:
                         cb(response=None)
                     except Exception as cb_e:
                         self.gcode.respond_info(
-                            f"ACE[{self.instance_num}]: Error callback error: {cb_e}"
+                            tr('ACE[{0}]: Error callback error: {1}', self.instance_num, cb_e)
                         )
 
     def _tx_writable(self):
@@ -1205,7 +1202,7 @@ class AceSerialManager:
                     sent = self._serial.write(bytes(self._tx_buffer))
                     del self._tx_buffer[:sent]
         except Exception as e:
-            self.gcode.respond_info(f"ACE[{self.instance_num}]: Serial write error: {e}")
+            self.gcode.respond_info(tr('ACE[{0}]: Serial write error: {1}', self.instance_num, e))
             self._tx_buffer = bytearray()
             self._tx_stalled_since = None
             # The dropped bytes may hold any in-flight request; which ones
@@ -1221,8 +1218,7 @@ class AceSerialManager:
             self._tx_stalled_since = now
         elif now - self._tx_stalled_since > self.TX_STALL_LIMIT_S:
             self.gcode.respond_info(
-                f"ACE[{self.instance_num}]: Serial port took no data for "
-                f"{now - self._tx_stalled_since:.1f}s - reconnecting"
+                tr('ACE[{0}]: Serial port took no data for {1}s - reconnecting', self.instance_num, f'{now - self._tx_stalled_since:.1f}')
             )
             self._tx_buffer = bytearray()
             self._tx_stalled_since = None
@@ -1327,18 +1323,13 @@ class AceSerialManager:
         self._track_comm_unsolicited()
 
         self.gcode.respond_info(
-            f"ACE[{self.instance_num}]: DUPLICATE response "
-            f"(ID={rid}, command={response.get('command', 'n/a')}): "
-            f"request was already answered - dropping"
+            tr('ACE[{0}]: DUPLICATE response (ID={1}, command={2}): request was already answered - dropping', self.instance_num, rid, f"{response.get('command', 'n/a')}")
         )
         if (self._last_duplicate_warn_time is None
                 or now - self._last_duplicate_warn_time >= self.DUPLICATE_WARN_INTERVAL):
             self._last_duplicate_warn_time = now
             self.gcode.respond_info(
-                f"ACE[{self.instance_num}]: WARNING: duplicate responses mean "
-                f"two ACE units are answering on the same bus device_id "
-                f"(identity collision) - check that 'ace_count' matches the "
-                f"number of connected ACE units"
+                tr("ACE[{0}]: WARNING: duplicate responses mean two ACE units are answering on the same bus device_id (identity collision) - check that 'ace_count' matches the number of connected ACE units", self.instance_num)
             )
         return True
 
@@ -1450,7 +1441,7 @@ class AceSerialManager:
                     elapsed = now - t0
                     if elapsed > self.timeout_s:
                         self.gcode.respond_info(
-                            f"ACE[{self.instance_num}]: Request ID={rid} TIMEOUT after {elapsed:.1f}s"
+                            tr('ACE[{0}]: Request ID={1} TIMEOUT after {2}s', self.instance_num, rid, f'{elapsed:.1f}')
                         )
                         # Track timeout for communication health supervision
                         self._track_comm_timeout()
@@ -1460,7 +1451,7 @@ class AceSerialManager:
                                 cb(response=None)
                             except Exception as e:
                                 self.gcode.respond_info(
-                                    f"ACE[{self.instance_num}]: Callback error: {e}"
+                                    tr('ACE[{0}]: Callback error: {1}', self.instance_num, e)
                                 )
                         self.inflight.pop(rid, None)
 
@@ -1503,24 +1494,24 @@ class AceSerialManager:
             raw = self._serial.read(size=4096)
         except SerialException:
             self.gcode.respond_info(
-                f"ACE[{self.instance_num}]: Unable to communicate with ACE\n" +
+                tr('ACE[{0}]: Unable to communicate with ACE\n', self.instance_num) +
                 traceback.format_exc()
             )
 
             if not self._ace_pro_enabled:
                 self.gcode.respond_info(
-                    f"ACE[{self.instance_num}]: ACE Pro disabled - not scheduling reconnect"
+                    tr('ACE[{0}]: ACE Pro disabled - not scheduling reconnect', self.instance_num)
                 )
                 return self.reactor.NEVER  # Stop this timer too
 
             # Try to reconnect
             if self.connect_timer is None:
-                self.gcode.respond_info(f"ACE[{self.instance_num}]: Scheduling reconnect")
+                self.gcode.respond_info(tr('ACE[{0}]: Scheduling reconnect', self.instance_num))
                 self.reconnect()
                 return self.reactor.NOW + 1.5
             else:
                 self.gcode.respond_info(
-                    f"ACE[{self.instance_num}]: Scheduling reconnect (already scheduled)"
+                    tr('ACE[{0}]: Scheduling reconnect (already scheduled)', self.instance_num)
                 )
             return self.reactor.NEVER
 
@@ -1547,7 +1538,7 @@ class AceSerialManager:
                 try:
                     cb(response=ret)
                 except Exception as e:
-                    self.gcode.respond_info(f"ACE[{self.instance_num}]: Callback error: {e}")
+                    self.gcode.respond_info(tr('ACE[{0}]: Callback error: {1}', self.instance_num, e))
             else:
                 # A second reply to an already-answered request must never be
                 # routed anywhere (device_id collision - sender unknowable)

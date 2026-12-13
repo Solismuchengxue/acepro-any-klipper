@@ -1,0 +1,1997 @@
+diff --git a/src/components/widgets/acepro/AceCutterWizard.vue b/src/components/widgets/acepro/AceCutterWizard.vue
+--- a/src/components/widgets/acepro/AceCutterWizard.vue
++++ b/src/components/widgets/acepro/AceCutterWizard.vue
+@@ -1,7 +1,7 @@
+ <template>
+   <app-dialog
+     v-model="open"
+-    title="Cutter calibration"
++    :title="aceText('Cutter calibration')"
+     width="520"
+     no-actions
+   >
+@@ -13,8 +13,8 @@
+         type="warning"
+         class="text-body-2"
+       >
+-        The calibration macros are not loaded. Add <code>[include cut_calibrate.cfg]</code> to
+-        <code>printer.cfg</code> and restart Klipper.
++        {{ aceText('The calibration macros are not loaded. Add') }} <code>[include cut_calibrate.cfg]</code> {{ aceText('to') }}
++        <code>printer.cfg</code> {{ aceText('and restart Klipper.') }}
+       </v-alert>
+       <v-alert
+         v-else-if="aceIsPrinting"
+@@ -23,19 +23,19 @@
+         type="info"
+         class="text-body-2"
+       >
+-        Calibration is locked while a print is running.
++        {{ aceText('Calibration is locked while a print is running.') }}
+       </v-alert>
+
+       <div class="text-body-2 mb-2">
+-        Push the cutter lever a little at a time and watch it. Stop when the blade is fully closed.
+-        Going past that point makes the X belt skip teeth.
++        {{ aceText('Push the cutter lever a little at a time and watch it. Stop when the blade is fully closed.') }}
++        {{ aceText('Going past that point makes the X belt skip teeth.') }}
+       </div>
+
+       <div class="ace-cutter rounded pa-3 mb-3">
+         <div class="d-flex align-center">
+           <div>
+             <div class="text-body-2">
+-              Toolhead X
++              {{ aceText('Toolhead X') }}
+             </div>
+             <div class="text-h5">
+               {{ currentX == null ? '--' : currentX.toFixed(2) }}
+@@ -43,8 +43,8 @@
+           </div>
+           <v-spacer />
+           <div class="text-right text-body-2">
+-            <div>engage <b>{{ engageX == null ? '--' : engageX }}</b></div>
+-            <div>limit <b>{{ fullX == null ? '--' : fullX }}</b></div>
++            <div>{{ aceText('engage') }} <b>{{ engageX == null ? '--' : engageX }}</b></div>
++            <div>{{ aceText('limit') }} <b>{{ fullX == null ? '--' : fullX }}</b></div>
+           </div>
+         </div>
+         <v-progress-linear
+@@ -55,7 +55,7 @@
+           :color="progress > 90 ? 'error' : 'primary'"
+         />
+         <div class="d-flex text-body-2 mt-1">
+-          <span>lever untouched</span>
++          <span>{{ aceText('lever untouched') }}</span>
+           <v-spacer />
+           <span>cut_full_x</span>
+         </div>
+@@ -68,23 +68,25 @@
+           :disabled="!canRun"
+           @click="run('CUT_CAL_START')"
+         >
+-          1. Start
+-        </app-btn>
+-        <app-btn
+-          small
+-          outlined
+-          :disabled="!canRun"
++          {{ aceText('1. Start') }}
++        </app-btn>
++        <app-btn
++          small
++          outlined
++          :disabled="!canRun"
++          class="text-none"
+           @click="run('CUT_CAL_STEP')"
+         >
+-          2. Push 0.5 mm
+-        </app-btn>
+-        <app-btn
+-          small
+-          outlined
+-          :disabled="!canRun"
++          {{ aceText('2. Push 0.5 mm') }}
++        </app-btn>
++        <app-btn
++          small
++          outlined
++          :disabled="!canRun"
++          class="text-none"
+           @click="run('CUT_CAL_STEP STEP=0.2')"
+         >
+-          Push 0.2 mm
++          {{ aceText('Push 0.2 mm') }}
+         </app-btn>
+         <app-btn
+           small
+@@ -92,14 +94,14 @@
+           :disabled="!canRun"
+           @click="run('CUT_CAL_END')"
+         >
+-          3. Back off
++          {{ aceText('3. Back off') }}
+         </app-btn>
+       </div>
+
+       <v-divider class="my-3" />
+
+       <div class="text-subtitle-2 mb-1">
+-        Note the positions
++        {{ aceText('Note the positions') }}
+       </div>
+       <div class="d-flex align-center flex-wrap">
+         <app-btn
+@@ -109,7 +111,7 @@
+           :disabled="currentX == null"
+           @click="touchX = currentX"
+         >
+-          Lever starts to move
++          {{ aceText('Lever starts to move') }}
+         </app-btn>
+         <span class="text-body-2 mr-4">{{ touchX == null ? '--' : touchX.toFixed(2) }}</span>
+         <app-btn
+@@ -119,7 +121,7 @@
+           :disabled="currentX == null"
+           @click="bottomX = currentX"
+         >
+-          Fully pressed
++          {{ aceText('Fully pressed') }}
+         </app-btn>
+         <span class="text-body-2">{{ bottomX == null ? '--' : bottomX.toFixed(2) }}</span>
+       </div>
+@@ -129,14 +131,15 @@
+           small
+           color="success"
+           :disabled="!canRun || bottomX == null"
++          class="text-none"
+           @click="applyLimit"
+         >
+-          Use {{ bottomX == null ? '…' : bottomX.toFixed(2) }} as cut_full_x
++          {{ aceText('Use') }} {{ bottomX == null ? '…' : bottomX.toFixed(2) }} {{ aceText('as cut_full_x') }}
+         </app-btn>
+       </div>
+       <div class="text-body-2 mt-1">
+-        This applies until Klipper restarts. To keep it, set <code>variable_cut_full_x</code> in
+-        <code>acepro_macros.cfg</code> to the same value.
++        {{ aceText('This applies until Klipper restarts. To keep it, set') }} <code>variable_cut_full_x</code> {{ aceText('in') }}
++        <code>acepro_macros.cfg</code> {{ aceText('to the same value.') }}
+       </div>
+     </v-card-text>
+   </app-dialog>
+diff --git a/src/components/widgets/acepro/AceMappingView.vue b/src/components/widgets/acepro/AceMappingView.vue
+--- a/src/components/widgets/acepro/AceMappingView.vue
++++ b/src/components/widgets/acepro/AceMappingView.vue
+@@ -9,7 +9,7 @@
+         y="16"
+         class="ace-map__head"
+       >
+-        In the file
++        {{ aceText('In the file') }}
+       </text>
+       <text
+         x="540"
+@@ -17,7 +17,7 @@
+         text-anchor="end"
+         class="ace-map__head"
+       >
+-        On the ACE
++        {{ aceText('On the ACE') }}
+       </text>
+
+       <!-- links first so the nodes sit on top -->
+@@ -63,7 +63,7 @@
+           :y="rowY(index) - 2"
+           class="ace-map__label"
+         >
+-          T{{ row.tool }} · {{ row.type || 'Filament' }}
++          T{{ row.tool }} · {{ row.type || aceText('Filament') }}
+         </text>
+         <text
+           x="48"
+@@ -110,12 +110,13 @@
+       </g>
+     </svg>
+     <div class="text-body-2">
+-      Click a filament, then click the spool that should print it. Dotted lines need your attention.
++      {{ aceText('Click a filament, then click the spool that should print it. Dotted lines need your attention.') }}
+     </div>
+   </div>
+ </template>
+
+ <script lang="ts">
++import { aceText } from './aceText'
+ import { Component, Prop, Vue } from 'vue-property-decorator'
+
+ interface MapRow {
+@@ -134,6 +135,8 @@
+
+ @Component
+ export default class AceMappingView extends Vue {
++  readonly aceText = aceText
++
+   @Prop({ type: Array, required: true })
+   readonly rows!: MapRow[]
+
+diff --git a/src/components/widgets/acepro/AcePrintStartDialog.vue b/src/components/widgets/acepro/AcePrintStartDialog.vue
+--- a/src/components/widgets/acepro/AcePrintStartDialog.vue
++++ b/src/components/widgets/acepro/AcePrintStartDialog.vue
+@@ -1,7 +1,7 @@
+ <template>
+   <app-dialog
+     v-model="open"
+-    title="Choose ACE spools"
++    :title="aceText('Choose ACE spools')"
+     :width="view === 'map' ? 980 : 720"
+     @save="startPrint(true)"
+   >
+@@ -21,7 +21,7 @@
+         {{ shortFilename }}
+       </div>
+       <div class="text-body-2">
+-        Pick which ACE spool prints each filament from the slicer. Best matches are preselected.
++        {{ aceText('Pick which ACE spool prints each filament from the slicer. Best matches are preselected.') }}
+       </div>
+     </v-card-text>
+
+@@ -39,13 +39,13 @@
+           value="list"
+           small
+         >
+-          List
++          {{ aceText('List') }}
+         </v-btn>
+         <v-btn
+           value="map"
+           small
+         >
+-          Map
++          {{ aceText('Map') }}
+         </v-btn>
+       </v-btn-toggle>
+
+@@ -62,7 +62,7 @@
+             v-bind="attrs"
+             v-on="on"
+           >
+-            Saved mappings
++            {{ aceText('Saved mappings') }}
+             <v-icon
+               x-small
+               right
+@@ -85,7 +85,7 @@
+               <v-btn
+                 icon
+                 x-small
+-                title="Delete"
++                :title="aceText('Delete')"
+                 @click.stop="deletePreset(preset)"
+               >
+                 <v-icon x-small>
+@@ -96,14 +96,14 @@
+           </v-list-item>
+           <v-list-item v-if="presets.length === 0">
+             <v-list-item-title class="text-body-2">
+-              Nothing saved yet
++              {{ aceText('Nothing saved yet') }}
+             </v-list-item-title>
+           </v-list-item>
+           <v-divider />
+           <v-list-item class="py-1">
+             <v-text-field
+               v-model="presetName"
+-              label="Save this mapping as"
++              :label="aceText('Save this mapping as')"
+               dense
+               hide-details
+               @keydown.enter.prevent="savePreset"
+@@ -127,10 +127,10 @@
+         small
+         text
+         color="primary"
+-        title="Pick the best spool for every filament again"
++        :title="aceText('Pick the best spool for every filament again')"
+         @click="autoMatch"
+       >
+-        Auto-match
++        {{ aceText('Auto-match') }}
+       </app-btn>
+       <v-chip
+         v-if="restored"
+@@ -140,7 +140,7 @@
+         outlined
+         class="ml-2"
+       >
+-        Last choice for this file
++        {{ aceText('Last choice for this file') }}
+       </v-chip>
+     </div>
+
+@@ -153,7 +153,7 @@
+         size="24"
+         class="mr-2"
+       />
+-      Reading file details…
++      {{ aceText('Reading file details…') }}
+     </v-card-text>
+
+     <template v-else>
+@@ -182,7 +182,7 @@
+         <v-icon
+           small
+           class="mr-1 ace-drag"
+-          title="Drag onto another row to swap the spools"
++          :title="aceText('Drag onto another row to swap the spools')"
+         >
+           {{ icons.drag }}
+         </v-icon>
+@@ -193,7 +193,7 @@
+           />
+           <div class="text-truncate">
+             <div class="text-body-2 font-weight-bold">
+-              T{{ row.tool }} · {{ row.type || 'Filament' }}
++              T{{ row.tool }} · {{ row.type || aceText('Filament') }}
+             </div>
+             <div class="text-body-2 text-truncate">
+               {{ row.name || (row.color ? row.color.toUpperCase() : '') }}
+@@ -269,7 +269,7 @@
+             x-small
+             color="warning"
+           >{{ icons.alert }}</v-icon>
+-          {{ warningCount }} {{ warningCount === 1 ? 'thing needs' : 'things need' }} a look
++          {{ aceText(warningCount === 1 ? '{0} thing needs a look' : '{0} things need a look', warningCount) }}
+         </span>
+         <span
+           v-if="purgeText"
+@@ -284,7 +284,7 @@
+         type="warning"
+         class="ma-4 mb-2"
+       >
+-        No ACE slot has filament marked as ready. Set up your spools on the ACE Pro card first.
++        {{ aceText('No ACE slot has filament marked as ready. Set up your spools on the ACE Pro card first.') }}
+       </v-alert>
+     </template>
+
+@@ -294,26 +294,26 @@
+         color="warning"
+         @click="open = false"
+       >
+-        Cancel
++        {{ aceText('Cancel') }}
+       </app-btn>
+       <app-btn
+         text
+         color="primary"
+         :disabled="!metadataLoaded || dryPlan.length === 0"
+-        title="Dry the ACE units that hold these spools, then print when they are done"
++        :title="aceText('Dry the ACE units that hold these spools, then print when they are done')"
+         @click="dryFirst"
+       >
+-        Dry spools first…
++        {{ aceText('Dry spools first…') }}
+       </app-btn>
+       <v-spacer />
+       <app-btn
+         text
+         color="primary"
+         :disabled="!metadataLoaded || busy"
+-        title="Ignore the picker and use T0, T1… exactly as sliced"
++        :title="aceText('Ignore the picker and use T0, T1… exactly as sliced')"
+         @click="startPrint(false)"
+       >
+-        Print as sliced
++        {{ aceText('Print as sliced') }}
+       </app-btn>
+       <app-btn
+         color="primary"
+@@ -321,7 +321,7 @@
+         :loading="busy"
+         :disabled="!metadataLoaded || readySlots.length === 0"
+       >
+-        Print
++        {{ aceText('Print') }}
+       </app-btn>
+     </template>
+   </app-dialog>
+@@ -505,7 +505,7 @@
+
+       return {
+         tool: slot.tool ?? 0,
+-        text: `T${slot.tool} · ${empty ? 'empty' : material}${slot.temp && !empty ? ` · ${slot.temp}°C` : ''}${where}`,
++        text: `T${slot.tool} · ${empty ? this.aceText('empty') : this.aceDisplayMaterial(slot)}${slot.temp && !empty ? ` · ${slot.temp}°C` : ''}${where}`,
+         color: this.aceSlotColor(slot),
+         material,
+         type: empty ? '' : (slot.material || material),
+@@ -599,7 +599,7 @@
+
+     const grams = Math.round(this.purgePerChange * 0.003 * 100) / 100
+
+-    return `Each tool change purges about ${Math.round(this.purgePerChange)} mm of filament (≈ ${grams} g).`
++    return this.aceText('Each tool change purges about {0} mm of filament (≈ {1} g).', Math.round(this.purgePerChange), grams)
+   }
+
+   isValidMapping (map: Record<number, number>): boolean {
+@@ -673,12 +673,12 @@
+
+   async dryFirst () {
+     const lines = this.dryPlan
+-      .map(item => `ACE ${item.unit + 1}: ${item.preset.temp}°C for ${formatMinutes(item.preset.minutes)} (${item.tools.map(t => `T${t}`).join(', ')})`)
++      .map(item => `ACE ${item.unit + 1}: ${item.preset.temp}°C ${this.aceText('for')} ${formatMinutes(item.preset.minutes)} (${item.tools.map(t => `T${t}`).join(', ')})`)
+       .join('\n')
+
+     const result = await this.$confirm(
+-      `Start drying now?\n\n${lines}\n\nThe print does not start. Press Print again when the dryers are done.`,
+-      { title: 'Dry spools first', color: 'card-heading', icon: '$error' }
++      `${this.aceText('Start drying now?')}\n\n${lines}\n\n${this.aceText('The print does not start. Press Print again when the dryers are done.')}`,
++      { title: this.aceText('Dry spools first'), color: 'card-heading', ...this.aceConfirmButtons, icon: '$error' }
+     )
+
+     if (!result) return
+@@ -696,22 +696,22 @@
+     const warnings: string[] = []
+
+     if (!slot || slot.disabled) {
+-      warnings.push('This slot is empty.')
++      warnings.push(this.aceText('This slot is empty.'))
+       return warnings
+     }
+
+     if (row.type && normalizeMaterial(row.type) !== normalizeMaterial(slot.type)) {
+-      warnings.push(`Sliced for ${row.type}, spool is ${slot.type || 'unknown'}.`)
++      warnings.push(this.aceText('Sliced for {0}, spool is {1}.', row.type, slot.type || this.aceText('unknown')))
+     }
+
+     if (row.color && colorDistance(row.color, slot.color) > 250) {
+-      warnings.push('Color differs from the sliced color.')
++      warnings.push(this.aceText('Color differs from the sliced color.'))
+     }
+
+     const shared = this.rows.filter(other => other.tool !== row.tool && this.mapping[other.tool] === target)
+
+     if (shared.length > 0) {
+-      warnings.push(`Same spool as ${shared.map(other => `T${other.tool}`).join(', ')}.`)
++      warnings.push(this.aceText('Same spool as {0}.', shared.map(other => `T${other.tool}`).join(', ')))
+     }
+
+     return warnings
+diff --git a/src/components/widgets/acepro/AceProCard.vue b/src/components/widgets/acepro/AceProCard.vue
+--- a/src/components/widgets/acepro/AceProCard.vue
++++ b/src/components/widgets/acepro/AceProCard.vue
+@@ -18,7 +18,7 @@
+           v-for="item in layouts"
+           :key="`layout:${item.id}`"
+           :value="item.id"
+-          :title="item.title"
++          :title="aceText(item.title)"
+           small
+           icon
+         >
+@@ -31,7 +31,7 @@
+         icon
+         small
+         :disabled="!klippyReady || !aceEnabled"
+-        title="Refresh slots"
++        :title="aceText('Refresh slots')"
+         @click="refresh"
+       >
+         <v-icon dense>
+@@ -50,7 +50,7 @@
+         class="mb-3"
+       >
+         <div class="d-flex align-center flex-wrap">
+-          <span class="mr-2">ACE Pro support is turned off. Tool changes and slot moves are ignored.</span>
++          <span class="mr-2">{{ aceText('ACE Pro support is turned off. Tool changes and slot moves are ignored.') }}</span>
+           <v-spacer />
+           <app-btn
+             v-if="aceEnablePinName"
+@@ -59,7 +59,7 @@
+             :disabled="!klippyReady"
+             @click="setEnabled(true)"
+           >
+-            Turn on
++            {{ aceText('Turn on') }}
+           </app-btn>
+         </div>
+       </v-alert>
+@@ -77,15 +77,15 @@
+           >
+             $printer3dNozzle
+           </v-icon>
+-          {{ aceCurrentTool >= 0 ? `T${aceCurrentTool} loaded` : 'No tool loaded' }}
+-        </v-chip>
+-        <v-chip
+-          small
+-          label
+-          outlined
+-          class="mr-1 mb-1"
+-        >
+-          Filament: {{ positionLabel }}
++          {{ aceCurrentTool >= 0 ? `T${aceCurrentTool} ${aceText('loaded')}` : aceText('No tool loaded') }}
++        </v-chip>
++        <v-chip
++          small
++          label
++          outlined
++          class="mr-1 mb-1"
++        >
++          {{ aceText('Filament:') }} {{ positionLabel }}
+         </v-chip>
+         <v-chip
+           v-for="sensor in sensors"
+@@ -96,7 +96,7 @@
+           :color="sensor.color"
+           class="mr-1 mb-1"
+         >
+-          {{ sensor.name }}: {{ sensor.label }}
++          {{ sensor.name }}: {{ aceText(sensor.label) }}
+         </v-chip>
+         <v-chip
+           v-if="aceManager && aceManager.endless_spool_enabled"
+@@ -106,7 +106,7 @@
+           color="success"
+           class="mr-1 mb-1"
+         >
+-          Endless spool: {{ aceManager.endless_spool_match_mode || 'exact' }}
++          {{ aceText('Endless spool:') }} {{ aceText(aceManager.endless_spool_match_mode || 'exact') }}
+         </v-chip>
+         <v-chip
+           v-if="toolMapText"
+@@ -116,10 +116,10 @@
+           :color="aceManager && aceManager.tool_map_active ? 'primary' : undefined"
+           :close="!aceIsPrinting"
+           class="mr-1 mb-1"
+-          :title="aceManager && aceManager.tool_map_file ? `For ${aceManager.tool_map_file}` : undefined"
++          :title="aceManager && aceManager.tool_map_file ? `${aceText('For')} ${aceManager.tool_map_file}` : undefined"
+           @click:close="aceSendGcode('ACE_CLEAR_TOOL_MAP')"
+         >
+-          Spools: {{ toolMapText }}
++          {{ aceText('Spools:') }} {{ toolMapText }}
+         </v-chip>
+         <v-spacer />
+         <app-btn
+@@ -131,7 +131,7 @@
+           :disabled="!canMove"
+           @click="unloadCurrent"
+         >
+-          Unload T{{ aceCurrentTool }}
++          {{ aceText('Unload') }} T{{ aceCurrentTool }}
+         </app-btn>
+       </div>
+
+@@ -237,7 +237,7 @@
+   }
+
+   get positionLabel (): string {
+-    return POSITION_LABELS[this.aceFilamentPosition] ?? this.aceFilamentPosition
++    return this.aceText(POSITION_LABELS[this.aceFilamentPosition] ?? this.aceFilamentPosition)
+   }
+
+   get sensors () {
+@@ -248,8 +248,8 @@
+     })
+
+     return [
+-      describe('Toolhead', this.aceManager?.toolhead_sensor),
+-      describe('Splitter', this.aceManager?.rdm_sensor)
++      describe(this.aceText('Toolhead'), this.aceManager?.toolhead_sensor),
++      describe(this.aceText('Splitter'), this.aceManager?.rdm_sensor)
+     ].filter(sensor => sensor.label !== 'n/a')
+   }
+
+@@ -285,8 +285,8 @@
+
+   async unloadCurrent () {
+     const result = await this.$confirm(
+-      `Unload T${this.aceCurrentTool} back to the ACE?`,
+-      { title: 'Unload tool', color: 'card-heading', icon: '$error' }
++      this.aceText('Unload T{0} back to the ACE?', this.aceCurrentTool),
++      { title: this.aceText('Unload tool'), color: 'card-heading', ...this.aceConfirmButtons, icon: '$error' }
+     )
+
+     if (result) {
+diff --git a/src/components/widgets/acepro/AceProDryer.vue b/src/components/widgets/acepro/AceProDryer.vue
+--- a/src/components/widgets/acepro/AceProDryer.vue
++++ b/src/components/widgets/acepro/AceProDryer.vue
+@@ -9,7 +9,7 @@
+     <span
+       v-if="!compact"
+       class="text-subtitle-1 font-weight-medium mr-2"
+-    >Dryer</span>
++    >{{ aceText('Dryer') }}</span>
+     <v-chip
+       small
+       label
+@@ -17,7 +17,7 @@
+       :class="{ 'ace-pulse': drying }"
+       class="mr-2"
+     >
+-      {{ drying ? `${dryer.target_temp || '?'}°C · ${remainingLabel} left` : 'Idle' }}
++      {{ drying ? `${dryer.target_temp || '?'}°C · ${aceText('{0} left', remainingLabel)}` : aceText('Idle') }}
+     </v-chip>
+     <v-spacer />
+
+@@ -36,7 +36,7 @@
+             v-bind="attrs"
+             v-on="on"
+           >
+-            Presets
++            {{ aceText('Presets') }}
+             <v-icon
+               x-small
+               right
+@@ -52,7 +52,7 @@
+             @click="applyPreset(preset)"
+           >
+             <v-list-item-title>
+-              {{ preset.label }}
++              {{ aceText(preset.label) }}
+               <span class="text-body-2 ml-1">
+                 {{ preset.temp }}°C · {{ formatMinutes(preset.minutes) }}
+               </span>
+@@ -63,7 +63,7 @@
+                 color="primary"
+                 class="ml-1"
+               >
+-                for this unit
++                {{ aceText('for this unit') }}
+               </v-chip>
+             </v-list-item-title>
+           </v-list-item>
+@@ -95,7 +95,7 @@
+       :disabled="!canUse"
+       @click="toggleDryer"
+     >
+-      {{ drying ? 'Stop' : 'Dry' }}
++      {{ drying ? aceText('Stop') : aceText('Dry') }}
+     </app-btn>
+   </div>
+ </template>
+@@ -172,8 +172,8 @@
+
+     if (this.drying) {
+       const result = await this.$confirm(
+-        'Stop drying? This turns off the ACE heater and fans.',
+-        { title: 'Stop dryer', color: 'card-heading', icon: '$error' }
++        this.aceText('Stop drying? This turns off the ACE heater and fans.'),
++        { title: this.aceText('Stop dryer'), color: 'card-heading', ...this.aceConfirmButtons, icon: '$error' }
+       )
+
+       if (result) {
+diff --git a/src/components/widgets/acepro/AceProHealth.vue b/src/components/widgets/acepro/AceProHealth.vue
+--- a/src/components/widgets/acepro/AceProHealth.vue
++++ b/src/components/widgets/acepro/AceProHealth.vue
+@@ -1,18 +1,18 @@
+ <template>
+   <div class="ace-health">
+     <div class="text-subtitle-2 mb-1">
+-      Units
++      {{ aceText('Units') }}
+     </div>
+     <v-simple-table dense>
+       <thead>
+         <tr>
+-          <th>Unit</th>
+-          <th>Connection</th>
+-          <th>Firmware</th>
+-          <th>Port</th>
+-          <th>Protocol</th>
+-          <th>RFID sync</th>
+-          <th>Chamber</th>
++          <th>{{ aceText('Unit') }}</th>
++          <th>{{ aceText('Connection') }}</th>
++          <th>{{ aceText('Firmware') }}</th>
++          <th>{{ aceText('Port') }}</th>
++          <th>{{ aceText('Protocol') }}</th>
++          <th>{{ aceText('RFID sync') }}</th>
++          <th>{{ aceText('Chamber') }}</th>
+           <th />
+         </tr>
+       </thead>
+@@ -30,7 +30,7 @@
+               label
+               :color="connectionColor(unit)"
+             >
+-              {{ unit.state.connection_state || 'no data' }}
++              {{ aceText(unit.state.connection_state || 'no data') }}
+             </v-chip>
+           </td>
+           <td>{{ unit.state.firmware || '–' }}</td>
+@@ -40,7 +40,7 @@
+           <td class="text-body-2">
+             {{ unit.state.protocol || '–' }}
+           </td>
+-          <td>{{ unit.state.rfid_sync_enabled ? 'on' : 'off' }}</td>
++          <td>{{ unit.state.rfid_sync_enabled ? aceText('on') : aceText('off') }}</td>
+           <td>
+             {{ chamber(unit) }}
+           </td>
+@@ -51,7 +51,7 @@
+               :disabled="!klippyReady || !aceEnabled"
+               @click="aceSendGcode(`ACE_RECONNECT INSTANCE=${unit.index}`)"
+             >
+-              Reconnect
++              {{ aceText('Reconnect') }}
+             </app-btn>
+           </td>
+         </tr>
+@@ -64,12 +64,12 @@
+         :disabled="!klippyReady"
+         @click="aceSendGcode('ACE_GET_CONNECTION_STATUS')"
+       >
+-        Connection report in console
++        {{ aceText('Connection report in console') }}
+       </app-btn>
+     </div>
+
+     <div class="text-subtitle-2 mt-4 mb-1">
+-      Counters
++      {{ aceText('Counters') }}
+     </div>
+     <v-row dense>
+       <v-col
+@@ -80,7 +80,7 @@
+           {{ stats.tool_changes || 0 }}
+         </div>
+         <div class="text-body-2">
+-          Tool changes
++          {{ aceText('Tool changes') }}
+         </div>
+       </v-col>
+       <v-col
+@@ -91,7 +91,7 @@
+           {{ stats.cuts || 0 }}
+         </div>
+         <div class="text-body-2">
+-          Filament cuts
++          {{ aceText('Filament cuts') }}
+         </div>
+       </v-col>
+       <v-col
+@@ -102,12 +102,12 @@
+           {{ purgeGrams }} g
+         </div>
+         <div class="text-body-2">
+-          Purged ({{ Math.round((stats.purge_mm || 0) / 10) / 100 }} m)
++          {{ aceText('Purged') }} ({{ Math.round((stats.purge_mm || 0) / 10) / 100 }} m)
+         </div>
+       </v-col>
+     </v-row>
+     <div class="text-body-2 mt-1">
+-      Purge weight assumes 1.75 mm PLA. Counting started when the driver was updated.
++      {{ aceText('Purge weight assumes 1.75 mm PLA. Counting started when the driver was updated.') }}
+     </div>
+     <div
+       v-if="cutWarning"
+@@ -123,7 +123,7 @@
+         :disabled="!klippyReady"
+         @click="resetStats"
+       >
+-        Reset counters…
++        {{ aceText('Reset counters…') }}
+       </app-btn>
+     </div>
+   </div>
+@@ -149,7 +149,7 @@
+
+   get cutWarning (): string {
+     return (this.stats.cuts ?? 0) >= 2000
+-      ? 'The cutter has made 2000 cuts or more. Check the blade and the lever.'
++      ? this.aceText('The cutter has made 2000 cuts or more. Check the blade and the lever.')
+       : ''
+   }
+
+@@ -173,9 +173,10 @@
+   }
+
+   async resetStats () {
+-    const result = await this.$confirm('Reset the tool change, cut and purge counters to zero?', {
+-      title: 'Reset counters',
++    const result = await this.$confirm(this.aceText('Reset the tool change, cut and purge counters to zero?'), {
++      title: this.aceText('Reset counters'),
+       color: 'card-heading',
++      ...this.aceConfirmButtons,
+       icon: '$error'
+     })
+
+diff --git a/src/components/widgets/acepro/AceProHealthDialog.vue b/src/components/widgets/acepro/AceProHealthDialog.vue
+--- a/src/components/widgets/acepro/AceProHealthDialog.vue
++++ b/src/components/widgets/acepro/AceProHealthDialog.vue
+@@ -1,7 +1,7 @@
+ <template>
+   <app-dialog
+     v-model="open"
+-    title="ACE health and counters"
++    :title="aceText('ACE health and counters')"
+     width="780"
+     no-actions
+   >
+@@ -12,6 +12,7 @@
+ </template>
+
+ <script lang="ts">
++import { aceText } from './aceText'
+ import { Component, Vue, VModel } from 'vue-property-decorator'
+ import AceProHealth from './AceProHealth.vue'
+
+@@ -19,6 +20,8 @@
+   components: { AceProHealth }
+ })
+ export default class AceProHealthDialog extends Vue {
++  readonly aceText = aceText
++
+   @VModel({ type: Boolean })
+   open!: boolean
+ }
+diff --git a/src/components/widgets/acepro/AceProProgress.vue b/src/components/widgets/acepro/AceProProgress.vue
+--- a/src/components/widgets/acepro/AceProProgress.vue
++++ b/src/components/widgets/acepro/AceProProgress.vue
+@@ -14,7 +14,7 @@
+       >
+         {{ icons.swap }}
+       </v-icon>
+-      <span class="font-weight-bold mr-2">Tool change</span>
++      <span class="font-weight-bold mr-2">{{ aceText('Tool change') }}</span>
+       <v-chip
+         small
+         label
+@@ -78,15 +78,15 @@
+   get steps (): { id: string, label: string, long: string }[] {
+     const reported = this.aceManager?.toolchange_steps
+     const ids: string[] = Array.isArray(reported) && reported.length ? reported : ['heat', 'cut', 'retract']
+-    const from = this.aceCurrentTool >= 0 ? `T${this.aceCurrentTool}` : 'filament'
+-    const to = this.target >= 0 ? `T${this.target}` : 'filament'
++    const from = this.aceCurrentTool >= 0 ? `T${this.aceCurrentTool}` : this.aceText('Filament')
++    const to = this.target >= 0 ? `T${this.target}` : this.aceText('Filament')
+     const names: Record<string, string[]> = {
+-      heat: ['Heat', 'Heating the nozzle'],
+-      cut: ['Cut', 'Cutting the filament'],
+-      retract: ['Retract', `Retracting ${from} into the ACE`],
+-      load: ['Load', `Loading ${to}`],
+-      purge: ['Purge', 'Purging the new filament'],
+-      wipe: ['Wipe', 'Wiping the nozzle']
++      heat: [this.aceText('Heat'), this.aceText('Heating the nozzle')],
++      cut: [this.aceText('Cut'), this.aceText('Cutting the filament')],
++      retract: [this.aceText('Retract'), this.aceText('Retracting {0} into the ACE', from)],
++      load: [this.aceText('Load'), this.aceText('Loading {0}', to)],
++      purge: [this.aceText('Purge'), this.aceText('Purging the new filament')],
++      wipe: [this.aceText('Wipe'), this.aceText('Wiping the nozzle')]
+     }
+
+     return ids.map(id => ({ id, label: (names[id] ?? [id, id])[0], long: (names[id] ?? [id, id])[1] }))
+@@ -103,11 +103,11 @@
+   }
+
+   get fromLabel (): string {
+-    return this.aceCurrentTool >= 0 ? `T${this.aceCurrentTool}` : 'empty'
++    return this.aceCurrentTool >= 0 ? `T${this.aceCurrentTool}` : this.aceText('empty')
+   }
+
+   get toLabel (): string {
+-    return this.target >= 0 ? `T${this.target}` : 'unload'
++    return this.target >= 0 ? `T${this.target}` : this.aceText('unload')
+   }
+
+   get stageIndex (): number {
+diff --git a/src/components/widgets/acepro/AceProRackUnit.vue b/src/components/widgets/acepro/AceProRackUnit.vue
+--- a/src/components/widgets/acepro/AceProRackUnit.vue
++++ b/src/components/widgets/acepro/AceProRackUnit.vue
+@@ -14,7 +14,7 @@
+           label
+           :color="unit.state.connection_state === 'connected' ? 'success' : 'error'"
+         >
+-          {{ unit.state.connection_state || 'no data' }}
++          {{ aceText(unit.state.connection_state || 'no data') }}
+         </v-chip>
+         <v-spacer />
+         <span class="text-body-1">
+@@ -100,7 +100,7 @@
+             :y="28 + slot.index * 58"
+             class="ace-rack__material"
+           >
+-            {{ aceSlotIsEmpty(slot) ? 'Empty' : aceSlotMaterial(slot) }}
++            {{ aceSlotIsEmpty(slot) ? aceText('Empty') : aceDisplayMaterial(slot) }}
+           </text>
+           <text
+             x="104"
+@@ -135,13 +135,13 @@
+   readonly rows = 4
+
+   caption (slot: AceSlotState): string {
+-    if (slot.tool === this.aceCurrentTool) return 'loaded'
++    if (slot.tool === this.aceCurrentTool) return this.aceText('loaded')
+     if (this.aceSlotIsEmpty(slot)) return '--'
+-    return [slot.temp ? `${slot.temp}°C` : '', slot.status].filter(Boolean).join(' · ')
++    return [slot.temp ? `${slot.temp}°C` : '', this.aceText(slot.status || '')].filter(Boolean).join(' · ')
+   }
+
+   tooltip (slot: AceSlotState): string {
+-    return `T${slot.tool} · ${this.aceSlotIsEmpty(slot) ? 'empty' : this.aceSlotMaterial(slot)} — click to edit or move`
++    return `T${slot.tool} · ${this.aceSlotIsEmpty(slot) ? this.aceText('empty') : this.aceDisplayMaterial(slot)} — ${this.aceText('click to edit or move')}`
+   }
+ }
+ </script>
+diff --git a/src/components/widgets/acepro/AceProSettingsMenu.vue b/src/components/widgets/acepro/AceProSettingsMenu.vue
+--- a/src/components/widgets/acepro/AceProSettingsMenu.vue
++++ b/src/components/widgets/acepro/AceProSettingsMenu.vue
+@@ -34,7 +34,7 @@
+             dense
+           />
+         </v-list-item-action>
+-        <v-list-item-title>ACE Pro support</v-list-item-title>
++        <v-list-item-title>{{ aceText('ACE Pro support') }}</v-list-item-title>
+       </v-list-item>
+
+       <v-list-item
+@@ -49,14 +49,14 @@
+             dense
+           />
+         </v-list-item-action>
+-        <v-list-item-title>Endless spool</v-list-item-title>
++        <v-list-item-title>{{ aceText('Endless spool') }}</v-list-item-title>
+       </v-list-item>
+
+       <v-list-item v-if="endlessSpool">
+         <v-select
+           :value="endlessMode"
+           :items="endlessModes"
+-          label="Match spool by"
++          :label="aceText('Match spool by')"
+           dense
+           outlined
+           hide-details
+@@ -78,69 +78,69 @@
+             dense
+           />
+         </v-list-item-action>
+-        <v-list-item-title>RFID inventory sync</v-list-item-title>
++        <v-list-item-title>{{ aceText('RFID inventory sync') }}</v-list-item-title>
+       </v-list-item>
+
+       <v-divider class="my-1" />
+
+       <v-list-item
+         :disabled="!canMove"
+-        @click="confirmRun('Feed every loaded slot to the toolhead sensor to check the inventory?', 'ACE_SMART_LOAD')"
+-      >
+-        <v-list-item-title>Smart load (verify all slots)</v-list-item-title>
+-      </v-list-item>
+-      <v-list-item
+-        :disabled="!canMove"
+-        @click="confirmRun('Unload whatever filament is in the toolhead, using the sensors to find it?', 'ACE_SMART_UNLOAD')"
+-      >
+-        <v-list-item-title>Smart unload</v-list-item-title>
++        @click="confirmRun(aceText('Feed every loaded slot to the toolhead sensor to check the inventory?'), 'ACE_SMART_LOAD')"
++      >
++        <v-list-item-title>{{ aceText('Smart load (verify all slots)') }}</v-list-item-title>
++      </v-list-item>
++      <v-list-item
++        :disabled="!canMove"
++        @click="confirmRun(aceText('Unload whatever filament is in the toolhead, using the sensors to find it?'), 'ACE_SMART_UNLOAD')"
++      >
++        <v-list-item-title>{{ aceText('Smart unload') }}</v-list-item-title>
+       </v-list-item>
+       <v-list-item
+         :disabled="!klippyReady || !aceEnabled"
+         @click="run('ACE_RECONNECT')"
+       >
+-        <v-list-item-title>Reconnect ACE units</v-list-item-title>
++        <v-list-item-title>{{ aceText('Reconnect ACE units') }}</v-list-item-title>
+       </v-list-item>
+       <v-list-item
+         :disabled="!klippyReady || aceIsPrinting"
+         @click="confirmRun(resetText, 'ACE_RESET_ACTIVE_TOOLHEAD')"
+       >
+         <v-list-item-title class="error--text">
+-          Reset active tool…
++          {{ aceText('Reset active tool…') }}
+         </v-list-item-title>
+       </v-list-item>
+
+       <v-divider class="my-1" />
+       <v-subheader class="ace-menu-header">
+-        Quick actions
++        {{ aceText('Quick actions') }}
+       </v-subheader>
+
+       <v-list-item
+         :disabled="!canMove"
+-        @click="confirmRun('Retract every loaded spool all the way back into its ACE unit?', 'ACE_FULL_UNLOAD')"
+-      >
+-        <v-list-item-title>Unload all spools</v-list-item-title>
+-      </v-list-item>
+-      <v-list-item
+-        :disabled="!canMove"
+-        @click="confirmRun('Move the toolhead to the cutter and cut the filament now?', 'CUT_TIP')"
+-      >
+-        <v-list-item-title>Test the cutter</v-list-item-title>
++        @click="confirmRun(aceText('Retract every loaded spool all the way back into its ACE unit?'), 'ACE_FULL_UNLOAD')"
++      >
++        <v-list-item-title>{{ aceText('Unload all spools') }}</v-list-item-title>
++      </v-list-item>
++      <v-list-item
++        :disabled="!canMove"
++        @click="confirmRun(aceText('Move the toolhead to the cutter and cut the filament now?'), 'CUT_TIP')"
++      >
++        <v-list-item-title>{{ aceText('Test the cutter') }}</v-list-item-title>
+       </v-list-item>
+
+       <v-divider class="my-1" />
+
+       <v-list-item @click="aceUi.cutterWizard = true">
+-        <v-list-item-title>Cutter calibration…</v-list-item-title>
++        <v-list-item-title>{{ aceText('Cutter calibration…') }}</v-list-item-title>
+       </v-list-item>
+       <v-list-item @click="aceUi.health = true">
+-        <v-list-item-title>Health and counters…</v-list-item-title>
++        <v-list-item-title>{{ aceText('Health and counters…') }}</v-list-item-title>
+       </v-list-item>
+       <v-list-item
+         v-if="$route.name !== 'ace'"
+         @click="$router.push({ name: 'ace' })"
+       >
+-        <v-list-item-title>Open the full ACE page</v-list-item-title>
++        <v-list-item-title>{{ aceText('Open the full ACE page') }}</v-list-item-title>
+       </v-list-item>
+     </v-list>
+   </v-menu>
+@@ -156,14 +156,18 @@
+ export default class AceProSettingsMenu extends Mixins(AceProMixin) {
+   readonly aceUi = aceUi
+
+-  readonly endlessModes: Array<{ value: AceEndlessSpoolMode, text: string }> = [
+-    { value: 'exact', text: 'Material and color' },
+-    { value: 'material', text: 'Material only' },
+-    { value: 'next', text: 'Next ready slot' }
+-  ]
+-
+-  readonly resetText = 'Clear the loaded tool (set it to none) and filament position back to bowden? ' +
+-    'Use only after an error, once all filament has been pulled back past the splitter.'
++  get endlessModes (): Array<{ value: AceEndlessSpoolMode, text: string }> {
++    return [
++      { value: 'exact', text: this.aceText('Material and color') },
++      { value: 'material', text: this.aceText('Material only') },
++      { value: 'next', text: this.aceText('Next ready slot') }
++    ]
++  }
++
++  get resetText (): string {
++    return this.aceText('Clear the loaded tool (set it to none) and filament position back to bowden? ') +
++      this.aceText('Use only after an error, once all filament has been pulled back past the splitter.')
++  }
+
+   get endlessSpool (): boolean {
+     return this.aceManager?.endless_spool_enabled === true
+@@ -189,6 +193,7 @@
+     const result = await this.$confirm(text, {
+       title: 'ACE Pro',
+       color: 'card-heading',
++      ...this.aceConfirmButtons,
+       icon: '$error'
+     })
+
+diff --git a/src/components/widgets/acepro/AceProSlot.vue b/src/components/widgets/acepro/AceProSlot.vue
+--- a/src/components/widgets/acepro/AceProSlot.vue
++++ b/src/components/widgets/acepro/AceProSlot.vue
+@@ -15,7 +15,7 @@
+       class="text-body-2 font-weight-bold ace-slot__status"
+       :class="statusClass"
+     >
+-      {{ statusLabel }}
++      {{ aceText(statusLabel) }}
+     </div>
+
+     <svg
+@@ -62,7 +62,7 @@
+       <v-icon
+         v-if="rfid"
+         small
+-        title="Read from RFID tag"
++        :title="aceText('Read from RFID tag')"
+       >
+         {{ icons.nfc }}
+       </v-icon>
+@@ -105,7 +105,7 @@
+   }
+
+   get material (): string {
+-    return this.aceSlotMaterial(this.slotState)
++    return this.aceDisplayMaterial(this.slotState)
+   }
+
+   get rfid (): boolean {
+@@ -113,7 +113,7 @@
+   }
+
+   get statusLabel (): string {
+-    if (this.active) return 'loaded'
++    if (this.active) return this.aceText('loaded')
+     if (this.feeding) return 'feeding'
+     return this.slotState.status || 'unknown'
+   }
+@@ -130,7 +130,7 @@
+     const parts = [`T${this.slotState.tool}`, this.material, this.slotState.brand, this.slotState.sku]
+       .filter(Boolean)
+
+-    return `${parts.join(' · ')} — click to edit or move`
++    return `${parts.join(' · ')} — ${this.aceText('click to edit or move')}`
+   }
+ }
+ </script>
+diff --git a/src/components/widgets/acepro/AceProSlotDialog.vue b/src/components/widgets/acepro/AceProSlotDialog.vue
+--- a/src/components/widgets/acepro/AceProSlotDialog.vue
++++ b/src/components/widgets/acepro/AceProSlotDialog.vue
+@@ -3,7 +3,7 @@
+     v-model="open"
+     :title="title"
+     width="460"
+-    save-button-text="Save filament"
++    :save-button-text="aceText('Save filament')"
+     :save-button-disabled="!canSave"
+     @save="save"
+   >
+@@ -15,11 +15,11 @@
+         type="info"
+         class="text-body-2 mb-3"
+       >
+-        This spool was read from its RFID tag
++        {{ aceText('This spool was read from its RFID tag') }}
+         <template v-if="slotState.brand || slotState.sku">
+           ({{ [slotState.brand, slotState.sku].filter(Boolean).join(' · ') }})
+         </template>.
+-        Saving here overrides it until the spool is swapped.
++        {{ aceText('Saving here overrides it until the spool is swapped.') }}
+       </v-alert>
+
+       <v-row dense>
+@@ -27,7 +27,7 @@
+           <v-combobox
+             v-model="material"
+             :items="materials"
+-            label="Material"
++            :label="aceText('Material')"
+             dense
+             outlined
+             hide-details
+@@ -37,7 +37,7 @@
+         <v-col cols="5">
+           <v-text-field
+             v-model.number="temp"
+-            label="Print temp"
++            :label="aceText('Print temp')"
+             suffix="°C"
+             type="number"
+             :min="0"
+@@ -51,8 +51,8 @@
+
+       <v-text-field
+         v-model="presetName"
+-        label="Slicer preset name (optional)"
+-        hint="Shown in the slot and sent to OrcaSlicer, for example AF Sunlu PLA"
++        :label="aceText('Slicer preset name (optional)')"
++        :hint="aceText('Shown in the slot and sent to OrcaSlicer, for example AF Sunlu PLA')"
+         persistent-hint
+         dense
+         outlined
+@@ -60,7 +60,7 @@
+       />
+
+       <div class="d-flex align-center mt-3">
+-        <span class="text-body-2 mr-2">Color</span>
++        <span class="text-body-2 mr-2">{{ aceText('Color') }}</span>
+         <div
+           class="ace-swatch mr-2"
+           :style="{ backgroundColor: color }"
+@@ -73,7 +73,7 @@
+           color="primary"
+           @click="showPicker = !showPicker"
+         >
+-          {{ showPicker ? 'Hide picker' : 'Pick color' }}
++          {{ showPicker ? aceText('Hide picker') : aceText('Pick color') }}
+         </app-btn>
+       </div>
+       <div class="d-flex flex-wrap mt-2">
+@@ -103,7 +103,7 @@
+       <v-divider class="my-3" />
+
+       <div class="text-subtitle-2 mb-1">
+-        If this spool runs out
++        {{ aceText('If this spool runs out') }}
+       </div>
+       <v-select
+         v-model="chain"
+@@ -115,8 +115,8 @@
+         dense
+         outlined
+         hide-details
+-        label="Take over with, in this order"
+-        :placeholder="endlessEnabled ? 'Use the match mode' : 'Endless spool is off'"
++        :label="aceText('Take over with, in this order')"
++        :placeholder="endlessEnabled ? aceText('Use the match mode') : aceText('Endless spool is off')"
+       >
+         <template #item="{ item }">
+           <div
+@@ -128,7 +128,7 @@
+       </v-select>
+       <div class="d-flex align-center mt-1">
+         <span class="text-body-2">
+-          Leave empty to use the endless spool match mode. If none of the chosen spools is ready, the match mode is used.
++          {{ aceText('Leave empty to use the endless spool match mode. If none of the chosen spools is ready, the match mode is used.') }}
+         </span>
+         <v-spacer />
+         <app-btn
+@@ -138,14 +138,14 @@
+           :disabled="!klippyReady"
+           @click="saveChain"
+         >
+-          Save chain
++          {{ aceText('Save chain') }}
+         </app-btn>
+       </div>
+
+       <v-divider class="my-3" />
+
+       <div class="text-subtitle-2 mb-1">
+-        Slot actions
++        {{ aceText('Slot actions') }}
+       </div>
+       <div
+         v-if="moveBlockedReason"
+@@ -162,7 +162,7 @@
+           :disabled="!canMove || empty"
+           @click="run(`T${tool}`, true)"
+         >
+-          Load T{{ tool }}
++          {{ aceText('Load') }} T{{ tool }}
+         </app-btn>
+         <app-btn
+           v-else
+@@ -171,7 +171,7 @@
+           :disabled="!canMove"
+           @click="run('UNLOAD_TOOL', true)"
+         >
+-          Unload T{{ tool }}
++          {{ aceText('Unload') }} T{{ tool }}
+         </app-btn>
+         <app-btn
+           small
+@@ -180,7 +180,7 @@
+           :disabled="!canMove || empty"
+           @click="fullUnload"
+         >
+-          Retract to ACE
++          {{ aceText('Retract to ACE') }}
+         </app-btn>
+         <app-btn
+           small
+@@ -189,7 +189,7 @@
+           :disabled="!canAssist"
+           @click="run(`ACE_${feeding ? 'DISABLE' : 'ENABLE'}_FEED_ASSIST T=${tool}`)"
+         >
+-          {{ feeding ? 'Feed assist off' : 'Feed assist on' }}
++          {{ feeding ? aceText('Feed assist off') : aceText('Feed assist on') }}
+         </app-btn>
+       </div>
+
+@@ -200,7 +200,7 @@
+         <v-col cols="4">
+           <v-text-field
+             v-model.number="moveLength"
+-            label="Length"
++            :label="aceText('Length')"
+             suffix="mm"
+             type="number"
+             :min="1"
+@@ -212,7 +212,7 @@
+         <v-col cols="3">
+           <v-text-field
+             v-model.number="moveSpeed"
+-            label="Speed"
++            :label="aceText('Speed')"
+             suffix="mm/s"
+             type="number"
+             :min="1"
+@@ -233,7 +233,7 @@
+             :disabled="!canMove || !validMove"
+             @click="run(`ACE_FEED T=${tool} LENGTH=${moveLength} SPEED=${moveSpeed}`)"
+           >
+-            Feed
++            {{ aceText('Feed') }}
+           </app-btn>
+           <app-btn
+             small
+@@ -242,7 +242,7 @@
+             :disabled="!canMove || !validMove"
+             @click="run(`ACE_RETRACT T=${tool} LENGTH=${moveLength} SPEED=${moveSpeed}`)"
+           >
+-            Retract
++            {{ aceText('Retract') }}
+           </app-btn>
+         </v-col>
+       </v-row>
+@@ -254,7 +254,7 @@
+           :disabled="!klippyReady || !aceEnabled"
+           @click="run(`ACE_STOP_FEED T=${tool}\nACE_STOP_RETRACT T=${tool}`)"
+         >
+-          Stop motor
++          {{ aceText('Stop motor') }}
+         </app-btn>
+       </div>
+     </v-card-text>
+@@ -266,7 +266,7 @@
+         :disabled="!klippyReady || isActive"
+         @click="markEmpty"
+       >
+-        Mark empty
++        {{ aceText('Mark empty') }}
+       </app-btn>
+       <v-spacer />
+       <app-btn
+@@ -274,14 +274,14 @@
+         text
+         @click="open = false"
+       >
+-        Close
++        {{ aceText('Close') }}
+       </app-btn>
+       <app-btn
+         color="primary"
+         type="submit"
+         :disabled="!canSave"
+       >
+-        Save filament
++        {{ aceText('Save filament') }}
+       </app-btn>
+     </template>
+   </app-dialog>
+@@ -343,8 +343,8 @@
+
+   get title (): string {
+     const where = this.aceUnits.length > 1
+-      ? `ACE ${this.unitIndex + 1}, slot ${this.slotIndex + 1}`
+-      : `Slot ${this.slotIndex + 1}`
++      ? this.aceText('ACE {0}, slot {1}', this.unitIndex + 1, this.slotIndex + 1)
++      : this.aceText('Slot {0}', this.slotIndex + 1)
+
+     return `T${this.tool} · ${where}`
+   }
+@@ -382,7 +382,7 @@
+       .filter(entry => entry.slot.tool !== this.tool)
+       .map(entry => ({
+         value: entry.slot.tool ?? 0,
+-        text: `T${entry.slot.tool} · ${this.aceSlotIsEmpty(entry.slot) ? 'empty' : this.aceSlotMaterial(entry.slot)}`,
++        text: `T${entry.slot.tool} · ${this.aceSlotIsEmpty(entry.slot) ? this.aceText('empty') : this.aceDisplayMaterial(entry.slot)}`,
+         color: this.aceSlotColor(entry.slot),
+         disabled: this.aceSlotIsEmpty(entry.slot)
+       }))
+@@ -401,9 +401,9 @@
+   }
+
+   get moveBlockedReason (): string {
+-    if (!this.klippyReady) return 'Klipper is not ready.'
+-    if (!this.aceEnabled) return 'ACE Pro support is off — turn it on to move filament.'
+-    if (this.aceIsPrinting) return 'Moves are locked while a print is running or paused.'
++    if (!this.klippyReady) return this.aceText('Klipper is not ready.')
++    if (!this.aceEnabled) return this.aceText('ACE Pro support is off — turn it on to move filament.')
++    if (this.aceIsPrinting) return this.aceText('Moves are locked while a print is running or paused.')
+     return ''
+   }
+
+@@ -466,8 +466,8 @@
+
+   async markEmpty () {
+     const result = await this.$confirm(
+-      `Mark T${this.tool} as empty? This only clears the saved filament info.`,
+-      { title: 'Mark slot empty', color: 'card-heading', icon: '$error' }
++      this.aceText('Mark T{0} as empty? This only clears the saved filament info.', this.tool),
++      { title: this.aceText('Mark slot empty'), color: 'card-heading', ...this.aceConfirmButtons, icon: '$error' }
+     )
+
+     if (result) {
+@@ -478,8 +478,8 @@
+
+   async fullUnload () {
+     const result = await this.$confirm(
+-      `Retract T${this.tool} all the way back into the ACE until the slot reads empty?`,
+-      { title: 'Retract to ACE', color: 'card-heading', icon: '$error' }
++      this.aceText('Retract T{0} all the way back into the ACE until the slot reads empty?', this.tool),
++      { title: this.aceText('Retract to ACE'), color: 'card-heading', ...this.aceConfirmButtons, icon: '$error' }
+     )
+
+     if (result) {
+diff --git a/src/components/widgets/acepro/AceProStrip.vue b/src/components/widgets/acepro/AceProStrip.vue
+--- a/src/components/widgets/acepro/AceProStrip.vue
++++ b/src/components/widgets/acepro/AceProStrip.vue
+@@ -53,7 +53,7 @@
+           <div>
+             <div class="text-body-2 font-weight-bold">
+               T{{ selectedEntry.slot.tool }} ·
+-              {{ selectedEmpty ? 'Empty' : aceSlotMaterial(selectedEntry.slot) }}
++              {{ selectedEmpty ? aceText('Empty') : aceDisplayMaterial(selectedEntry.slot) }}
+               <template v-if="!selectedEmpty && selectedEntry.slot.temp">
+                 · {{ selectedEntry.slot.temp }}°C
+               </template>
+@@ -71,7 +71,7 @@
+             :disabled="!aceCanMove || selectedEmpty"
+             @click="aceSendGcode(`T${selectedEntry.slot.tool}`)"
+           >
+-            Load
++            {{ aceText('Load') }}
+           </app-btn>
+           <app-btn
+             v-else
+@@ -81,14 +81,14 @@
+             :disabled="!aceCanMove"
+             @click="aceSendGcode('UNLOAD_TOOL')"
+           >
+-            Unload
++            {{ aceText('Unload') }}
+           </app-btn>
+           <app-btn
+             small
+             outlined
+             @click="$emit('slot-click', { unit: selectedEntry.unit.index, slot: selectedEntry.slot.index })"
+           >
+-            Edit
++            {{ aceText('Edit') }}
+           </app-btn>
+         </div>
+       </div>
+@@ -106,7 +106,7 @@
+         >
+           $fan
+         </v-icon>
+-        Dryers {{ showDryers ? '▴' : '▾' }}
++        {{ aceText('Dryers') }} {{ showDryers ? '▴' : '▾' }}
+         <v-chip
+           v-if="dryingCount > 0"
+           x-small
+@@ -114,7 +114,7 @@
+           color="orange"
+           class="ml-1"
+         >
+-          {{ dryingCount }} drying
++          {{ dryingCount }} {{ aceText('drying') }}
+         </v-chip>
+       </app-btn>
+       <v-expand-transition>
+@@ -174,7 +174,7 @@
+
+     if (!slot) return ''
+     return [
+-      slot.status,
++      this.aceText(slot.status || ''),
+       slot.brand,
+       slot.custom_name && slot.custom_name !== slot.material ? slot.custom_name : undefined,
+       this.aceSlotIsRfid(slot) ? 'RFID' : undefined
+@@ -191,8 +191,8 @@
+
+   tooltip (slot: AceSlotState): string {
+     return this.aceSlotIsEmpty(slot)
+-      ? `T${slot.tool} · empty`
+-      : `T${slot.tool} · ${this.aceSlotMaterial(slot)}${slot.temp ? ` · ${slot.temp}°C` : ''}`
++      ? `T${slot.tool} · ${this.aceText('empty')}`
++      : `T${slot.tool} · ${this.aceDisplayMaterial(slot)}${slot.temp ? ` · ${slot.temp}°C` : ''}`
+   }
+ }
+ </script>
+diff --git a/src/components/widgets/acepro/AceProTable.vue b/src/components/widgets/acepro/AceProTable.vue
+--- a/src/components/widgets/acepro/AceProTable.vue
++++ b/src/components/widgets/acepro/AceProTable.vue
+@@ -4,17 +4,17 @@
+       <thead>
+         <tr>
+           <th class="text-left">
+-            Tool
++            {{ aceText('Tool') }}
+           </th>
+           <th />
+           <th class="text-left">
+-            Material
++            {{ aceText('Material') }}
+           </th>
+           <th class="text-left">
+-            Temp
++            {{ aceText('Temp') }}
+           </th>
+           <th class="text-left">
+-            Status
++            {{ aceText('Status') }}
+           </th>
+           <th />
+         </tr>
+@@ -34,7 +34,7 @@
+                   :color="unit.state.connection_state === 'connected' ? 'success' : 'error'"
+                   class="mr-2"
+                 >
+-                  {{ unit.state.connection_state || 'no data' }}
++                  {{ aceText(unit.state.connection_state || 'no data') }}
+                 </v-chip>
+                 <span class="text-body-2">
+                   {{ unit.state.temp ? `${unit.state.temp}°C` : '' }}
+@@ -65,18 +65,18 @@
+               />
+             </td>
+             <td>
+-              {{ aceSlotIsEmpty(slot) ? '---' : aceSlotMaterial(slot) }}
++              {{ aceSlotIsEmpty(slot) ? '---' : aceDisplayMaterial(slot) }}
+               <v-icon
+                 v-if="aceSlotIsRfid(slot)"
+                 x-small
+-                title="Read from RFID tag"
++                :title="aceText('Read from RFID tag')"
+               >
+                 {{ icons.nfc }}
+               </v-icon>
+             </td>
+             <td>{{ aceSlotIsEmpty(slot) || !slot.temp ? '--' : `${slot.temp}°C` }}</td>
+             <td :class="statusClass(slot)">
+-              {{ statusLabel(slot, unit.state.feed_assist_slot) }}
++              {{ aceText(statusLabel(slot, unit.state.feed_assist_slot)) }}
+             </td>
+             <td class="text-right text-no-wrap">
+               <app-btn
+@@ -87,7 +87,7 @@
+                 :disabled="!aceCanMove || aceSlotIsEmpty(slot)"
+                 @click="aceSendGcode(`T${slot.tool}`)"
+               >
+-                Load
++                {{ aceText('Load') }}
+               </app-btn>
+               <app-btn
+                 v-else
+@@ -97,14 +97,14 @@
+                 :disabled="!aceCanMove"
+                 @click="aceSendGcode('UNLOAD_TOOL')"
+               >
+-                Unload
++                {{ aceText('Unload') }}
+               </app-btn>
+               <app-btn
+                 small
+                 text
+                 @click="$emit('slot-click', { unit: unit.index, slot: slot.index })"
+               >
+-                Edit
++                {{ aceText('Edit') }}
+               </app-btn>
+             </td>
+           </tr>
+diff --git a/src/components/widgets/acepro/AceProUnit.vue b/src/components/widgets/acepro/AceProUnit.vue
+--- a/src/components/widgets/acepro/AceProUnit.vue
++++ b/src/components/widgets/acepro/AceProUnit.vue
+@@ -16,7 +16,7 @@
+         :color="connectionColor"
+         class="mr-2"
+       >
+-        {{ connectionLabel }}
++        {{ aceText(connectionLabel) }}
+       </v-chip>
+       <span class="text-body-2 text-truncate">
+         {{ deviceLabel }}
+@@ -24,7 +24,7 @@
+       <v-spacer />
+       <span
+         class="text-body-1"
+-        title="ACE chamber"
++        :title="aceText('ACE chamber')"
+       >
+         <v-icon small>$thermometer</v-icon>
+         {{ temperatureLabel }}
+@@ -104,7 +104,7 @@
+   get deviceLabel (): string {
+     const parts = [
+       this.unit.state.model,
+-      this.unit.state.firmware ? `fw ${this.unit.state.firmware}` : undefined,
++      this.unit.state.firmware ? `${this.aceText('fw')} ${this.unit.state.firmware}` : undefined,
+       this.unit.state.usb_port
+     ].filter(Boolean)
+
+diff --git a/src/views/Ace.vue b/src/views/Ace.vue
+--- a/src/views/Ace.vue
++++ b/src/views/Ace.vue
+@@ -5,7 +5,7 @@
+       md="7"
+     >
+       <collapsable-card
+-        title="ACE Pro spools"
++        :title="aceText('ACE Pro spools')"
+         icon="$mmu"
+       >
+         <template #menu>
+@@ -21,7 +21,7 @@
+               :color="aceCurrentTool >= 0 ? 'primary' : undefined"
+               class="mr-1 mb-1"
+             >
+-              {{ aceCurrentTool >= 0 ? `T${aceCurrentTool} loaded` : 'No tool loaded' }}
++              {{ aceCurrentTool >= 0 ? `T${aceCurrentTool} ${aceText('loaded')}` : aceText('No tool loaded') }}
+             </v-chip>
+             <v-chip
+               v-if="toolMapText"
+@@ -31,7 +31,7 @@
+               color="primary"
+               class="mr-1 mb-1"
+             >
+-              Spools: {{ toolMapText }}
++              {{ aceText('Spools:') }} {{ toolMapText }}
+             </v-chip>
+           </div>
+           <v-row dense>
+@@ -56,7 +56,7 @@
+       md="5"
+     >
+       <collapsable-card
+-        title="Health and counters"
++        :title="aceText('Health and counters')"
+         icon="$mmu"
+         class="mb-2 mb-md-4"
+       >
+@@ -66,7 +66,7 @@
+       </collapsable-card>
+
+       <collapsable-card
+-        title="Endless spool"
++        :title="aceText('Endless spool')"
+         icon="$mmu"
+         class="mb-2 mb-md-4"
+       >
+@@ -77,14 +77,14 @@
+               label
+               :color="endlessOn ? 'success' : undefined"
+             >
+-              {{ endlessOn ? `On · ${endlessMode}` : 'Off' }}
++              {{ endlessOn ? `${aceText('On')} · ${aceText(endlessMode)}` : aceText('Off') }}
+             </v-chip>
+           </div>
+           <div
+             v-if="chains.length === 0"
+             class="text-caption secondary--text"
+           >
+-            No chains set. The match mode picks the next spool. Open a slot to set a takeover order.
++            {{ aceText('No chains set. The match mode picks the next spool. Open a slot to set a takeover order.') }}
+           </div>
+           <div
+             v-for="chain in chains"
+@@ -116,7 +116,7 @@
+       </collapsable-card>
+
+       <collapsable-card
+-        title="Cutter and basket"
++        :title="aceText('Cutter and basket')"
+         icon="$mmu"
+       >
+         <v-card-text class="d-flex flex-wrap ace-page-actions">
+@@ -125,7 +125,7 @@
+             outlined
+             @click="aceUi.cutterWizard = true"
+           >
+-            Calibrate the cutter
++            {{ aceText('Calibrate the cutter') }}
+           </app-btn>
+           <app-btn
+             small
+@@ -133,7 +133,7 @@
+             :disabled="!aceCanMove"
+             @click="testCutter"
+           >
+-            Test the cutter
++            {{ aceText('Test the cutter') }}
+           </app-btn>
+           <app-btn
+             small
+@@ -141,7 +141,7 @@
+             :disabled="!aceCanMove"
+             @click="aceSendGcode('SERVO_TEST ANGLE=90')"
+           >
+-            Basket open
++            {{ aceText('Basket open') }}
+           </app-btn>
+           <app-btn
+             small
+@@ -149,7 +149,7 @@
+             :disabled="!aceCanMove"
+             @click="aceSendGcode('SERVO_TEST ANGLE=0')"
+           >
+-            Basket close
++            {{ aceText('Basket close') }}
+           </app-btn>
+         </v-card-text>
+       </collapsable-card>
+@@ -219,9 +219,10 @@
+   }
+
+   async testCutter () {
+-    const result = await this.$confirm('Move the toolhead to the cutter and cut the filament now?', {
+-      title: 'Test the cutter',
++    const result = await this.$confirm(this.aceText('Move the toolhead to the cutter and cut the filament now?'), {
++      title: this.aceText('Test the cutter'),
+       color: 'card-heading',
++      ...this.aceConfirmButtons,
+       icon: '$error'
+     })
+
+diff --git a/src/components/widgets/acepro/acepro.ts b/src/components/widgets/acepro/acepro.ts
+--- a/src/components/widgets/acepro/acepro.ts
++++ b/src/components/widgets/acepro/acepro.ts
+@@ -1,3 +1,4 @@
++import { aceText } from './aceText'
+ import { Component, Mixins } from 'vue-property-decorator'
+ import StateMixin from '@/mixins/state'
+ import type {
+@@ -31,6 +32,21 @@
+
+ @Component
+ export default class AceProMixin extends Mixins(StateMixin) {
++  readonly aceText = aceText
++
++  get aceConfirmButtons () {
++    return {
++      buttonTrueText: this.aceText('Yes'),
++      buttonFalseText: this.aceText('No')
++    }
++  }
++
++  aceDisplayMaterial (slot: AceSlotState): string {
++    const material = this.aceSlotMaterial(slot)
++
++    return material === 'Unknown' ? this.aceText(material) : material
++  }
++
+   get aceManager (): AceManagerState | undefined {
+     const ace = this.$typedState.printer.printer.ace
+
+diff --git a/src/components/widgets/acepro/types.ts b/src/components/widgets/acepro/types.ts
+--- a/src/components/widgets/acepro/types.ts
++++ b/src/components/widgets/acepro/types.ts
+@@ -14,6 +14,8 @@
+   tool_map_active?: boolean;
+   target_index?: number;
+   toolchange_in_progress?: boolean;
++  toolchange_phase?: string;
++  toolchange_steps?: string[];
+   endless_chain?: Record<string, number[]>;
+   stats?: AceStats;
+ }
+diff --git a/src/components/widgets/acepro/aceText.ts b/src/components/widgets/acepro/aceText.ts
+new file mode 100644
+--- /dev/null
++++ b/src/components/widgets/acepro/aceText.ts
+@@ -0,0 +1,240 @@
++import i18n from '@/plugins/i18n'
++
++// Only translate display strings, never the slot values sent to the driver.
++const zhCN: Record<string, string> = {
++  '1. Start': '1. 开始',
++  '2. Push 0.5 mm': '2. 推进 0.5 mm',
++  '3. Back off': '3. 退回',
++  'ACE Pro spools': 'ACE Pro 料卷',
++  'ACE Pro support': '启用 ACE Pro',
++  'ACE Pro support is off — turn it on to move filament.': 'ACE Pro 已关闭，请先启用后再操作耗材。',
++  'ACE Pro support is turned off. Tool changes and slot moves are ignored.': 'ACE Pro 已关闭，换料和料位移动命令将被忽略。',
++  'ACE chamber': 'ACE 箱内温度',
++  'ACE health and counters': 'ACE 状态与统计',
++  'ACE {0}, slot {1}': 'ACE {0}，料位 {1}',
++  'Auto-match': '自动匹配',
++  'Basket close': '收起废料篮',
++  'Basket open': '展开废料篮',
++  'Calibrate the cutter': '校准切刀',
++  'Calibration is locked while a print is running.': '打印期间无法校准。',
++  'Cancel': '取消',
++  'Cards': '卡片',
++  'Chamber': '箱内温度',
++  'Choose ACE spools': '选择 ACE 料卷',
++  'Clear the loaded tool (set it to none) and filament position back to bowden? ': '清除当前工具并将耗材位置重置为导料管？',
++  'Click a filament, then click the spool that should print it. Dotted lines need your attention.': '先选择耗材，再选择用于打印的料卷。请核对虚线连接。',
++  'Close': '关闭',
++  'Color': '颜色',
++  'Color differs from the sliced color.': '与切片颜色不同。',
++  'Compact strip': '紧凑排列',
++  'Connection': '连接',
++  'Connection report in console': '在控制台输出连接报告',
++  'Counters': '计数统计',
++  'Cut': '切料',
++  'Cutter and basket': '切刀与废料篮',
++  'Cutter calibration': '切刀校准',
++  'Cutter calibration…': '切刀校准…',
++  'Cutting the filament': '正在切断耗材',
++  'Delete': '删除',
++  'Drag onto another row to swap the spools': '拖到另一行以交换料卷',
++  'Dry': '开始烘干',
++  'Dry spools first': '先烘干料卷',
++  'Dry spools first…': '先烘干料卷…',
++  'Dry the ACE units that hold these spools, then print when they are done': '先烘干所选料卷，完成后再手动开始打印',
++  'Dryer': '烘干',
++  'Dryers': '烘干',
++  'Each tool change purges about {0} mm of filament (≈ {1} g).': '每次换料约冲刷 {0} mm 耗材（约 {1} g）。',
++  'Edit': '编辑',
++  'Empty': '空料位',
++  'Endless spool': '自动续料',
++  'Endless spool is off': '自动续料已关闭',
++  'Endless spool:': '自动续料：',
++  'Feed': '送丝',
++  'Feed assist off': '关闭辅助送料',
++  'Feed assist on': '开启辅助送料',
++  'Feed every loaded slot to the toolhead sensor to check the inventory?': '依次将各料位耗材送到工具头传感器以核对库存？',
++  'Filament': '耗材',
++  'Filament cuts': '切料次数',
++  'Filament:': '耗材位置：',
++  'Firmware': '固件',
++  'For': '用于',
++  'Fully pressed': '刀片完全闭合',
++  'Going past that point makes the X belt skip teeth.': '继续推进可能导致 X 轴皮带跳齿。',
++  'Health and counters': '状态与统计',
++  'Health and counters…': '状态与统计…',
++  'Heat': '加热',
++  'Heating the nozzle': '正在加热喷嘴',
++  'Hide picker': '收起选择器',
++  'Idle': '待机',
++  'If this spool runs out': '此料卷用尽后',
++  'Ignore the picker and use T0, T1… exactly as sliced': '忽略映射，按切片中的 T0、T1 等工具直接打印',
++  'In the file': '切片文件中的耗材',
++  'Klipper is not ready.': 'Klipper 尚未就绪。',
++  'Last choice for this file': '此文件上次的选择',
++  'Leave empty to use the endless spool match mode. If none of the chosen spools is ready, the match mode is used.': '留空则按自动续料匹配规则选择。所选料卷均不可用时，也按匹配规则选择。',
++  'Length': '长度',
++  'Lever starts to move': '切刀开始动作',
++  'List': '列表',
++  'Load': '进料',
++  'Loading {0}': '正在送入 {0}',
++  'Map': '映射',
++  'Mark T{0} as empty? This only clears the saved filament info.': '将 T{0} 标记为空？此操作仅清除已保存的耗材信息。',
++  'Mark empty': '标记为空',
++  'Mark slot empty': '将料位标记为空',
++  'Match spool by': '续料匹配方式',
++  'Material': '材质',
++  'Material and color': '材质和颜色',
++  'Material only': '仅材质',
++  'Move the toolhead to the cutter and cut the filament now?': '现在将工具头移动到切刀位置并切断耗材？',
++  'Moves are locked while a print is running or paused.': '打印中或已暂停时，耗材移动操作被锁定。',
++  'Next ready slot': '下一个就绪料位',
++  'No': '取消',
++  'No ACE slot has filament marked as ready. Set up your spools on the ACE Pro card first.': '没有标记为就绪的 ACE 料位，请先在 ACE Pro 卡片中设置料卷。',
++  'No chains set. The match mode picks the next spool. Open a slot to set a takeover order.': '未设置续料顺序，将按匹配规则选择下一个料卷。打开料位可设置续料顺序。',
++  'No tool loaded': '尚未进料',
++  'Note the positions': '记录位置',
++  'Nothing saved yet': '尚未保存映射',
++  'Nylon (PA)': '尼龙（PA）',
++  'Off': '关闭',
++  'On': '开启',
++  'On the ACE': 'ACE 中的料卷',
++  'Open the full ACE page': '打开 ACE 完整页面',
++  'Pick color': '选择颜色',
++  'Pick the best spool for every filament again': '重新为每种耗材选择最匹配的料卷',
++  'Pick which ACE spool prints each filament from the slicer. Best matches are preselected.': '为切片中的各耗材选择 ACE 料卷，已预选最匹配的料卷。',
++  'Port': '端口',
++  'Presets': '预设',
++  'Print': '打印',
++  'Print as sliced': '按切片结果打印',
++  'Print temp': '打印温度',
++  'Protocol': '协议',
++  'Purge': '冲刷',
++  'Purge weight assumes 1.75 mm PLA. Counting started when the driver was updated.': '冲刷重量按 1.75 mm PLA 估算，从驱动更新后开始计数。',
++  'Purged': '冲刷量',
++  'Purging the new filament': '正在冲刷新耗材',
++  'Push 0.2 mm': '推进 0.2 mm',
++  'Push the cutter lever a little at a time and watch it. Stop when the blade is fully closed.': '逐步推动切刀并观察，刀片完全闭合后立即停止。',
++  'Quick actions': '快捷操作',
++  'RFID inventory sync': '同步 RFID 耗材信息',
++  'RFID sync': 'RFID 同步',
++  'Read from RFID tag': '读取 RFID 标签',
++  'Reading file details…': '正在读取文件信息…',
++  'Reconnect': '重新连接',
++  'Reconnect ACE units': '重新连接 ACE',
++  'Refresh slots': '刷新料位',
++  'Reset active tool…': '重置当前工具…',
++  'Reset counters': '重置计数',
++  'Reset counters…': '重置计数…',
++  'Reset the tool change, cut and purge counters to zero?': '将换料、切料和冲刷计数清零？',
++  'Retract': '回抽',
++  'Retract T{0} all the way back into the ACE until the slot reads empty?': '将 T{0} 完全退回 ACE，直到料位显示为空？',
++  'Retract every loaded spool all the way back into its ACE unit?': '将所有已进料的耗材完全退回各自的 ACE？',
++  'Retract to ACE': '退回 ACE',
++  'Retracting {0} into the ACE': '正在将 {0} 退回 ACE',
++  'Same spool as {0}.': '与 {0} 共用一个料卷。',
++  'Save chain': '保存续料顺序',
++  'Save filament': '保存耗材',
++  'Save this mapping as': '保存映射名称',
++  'Saved mappings': '已保存的映射',
++  'Saving here overrides it until the spool is swapped.': '在此保存后覆盖标签信息，直到更换料卷。',
++  'Shown in the slot and sent to OrcaSlicer, for example AF Sunlu PLA': '显示在料位并发送给 OrcaSlicer，例如 AF Sunlu PLA',
++  'Sliced for {0}, spool is {1}.': '切片材质为 {0}，料卷材质为 {1}。',
++  'Slicer preset name (optional)': '切片预设名称（可选）',
++  'Slot actions': '料位操作',
++  'Slot {0}': '料位 {0}',
++  'Smart load (verify all slots)': '智能进料（核对全部料位）',
++  'Smart unload': '智能退料',
++  'Speed': '速度',
++  'Splitter': '汇流器',
++  'Spool rack': '料架',
++  'Spools:': '料卷映射：',
++  'Start drying now?': '现在开始烘干？',
++  'Status': '状态',
++  'Stop': '停止',
++  'Stop dryer': '停止烘干',
++  'Stop drying? This turns off the ACE heater and fans.': '停止烘干？这会关闭 ACE 的烘干加热器和风扇。',
++  'Stop motor': '停止电机',
++  'Table': '表格',
++  'Take over with, in this order': '按此顺序接替',
++  'Temp': '温度',
++  'Test the cutter': '测试切刀',
++  'The calibration macros are not loaded. Add': '尚未加载校准宏。请添加',
++  'The cutter has made 2000 cuts or more. Check the blade and the lever.': '切刀已使用至少 2000 次，请检查刀片和切刀机构。',
++  'The print does not start. Press Print again when the dryers are done.': '本次操作不会开始打印。烘干完成后，请再次点击“打印”。',
++  'This applies until Klipper restarts. To keep it, set': '此值在 Klipper 重启前有效。若要保留，请将',
++  'This slot is empty.': '此料位为空。',
++  'This spool was read from its RFID tag': '此料卷信息来自 RFID 标签',
++  'Tool': '工具',
++  'Tool change': '换料',
++  'Tool changes': '换料次数',
++  'Toolhead': '工具头',
++  'Toolhead X': '工具头 X 坐标',
++  'Turn on': '启用',
++  'Unit': '设备',
++  'Units': '设备',
++  'Unknown': '未知',
++  'Unload': '退料',
++  'Unload T{0} back to the ACE?': '将 T{0} 退回 ACE？',
++  'Unload all spools': '全部退料',
++  'Unload tool': '退料',
++  'Unload whatever filament is in the toolhead, using the sensors to find it?': '使用传感器定位工具头里的耗材并退料？',
++  'Use': '将',
++  'Use only after an error, once all filament has been pulled back past the splitter.': '仅在故障发生且全部耗材退过汇流器后使用。',
++  'Use the match mode': '按匹配规则选择',
++  'Wipe': '擦嘴',
++  'Wiping the nozzle': '正在擦拭喷嘴',
++  'Yes': '确认',
++  'and restart Klipper.': '并重启 Klipper。',
++  'as cut_full_x': '设为 cut_full_x',
++  'assist': '辅助送料',
++  'at splitter': '位于汇流器',
++  'at toolhead': '位于工具头',
++  'busy': '忙碌',
++  'click to edit or move': '点击编辑或移动',
++  'connected': '已连接',
++  'connecting': '连接中',
++  'disabled': '已禁用',
++  'disconnected': '已断开',
++  'drying': '台烘干中',
++  'empty': '无料',
++  'engage': '接触位置',
++  'error': '错误',
++  'exact': '材质和颜色',
++  'feeding': '送丝中',
++  'filament': '有料',
++  'for': '持续',
++  'for this unit': '适用于此设备',
++  'fw': '固件',
++  'idle': '待机',
++  'in': '在配置文件',
++  'in bowden (unloaded)': '在导料管中（已退料）',
++  'in nozzle': '位于喷嘴',
++  'initializing': '初始化中',
++  'lever untouched': '切刀未接触',
++  'limit': '限位位置',
++  'loaded': '已进料',
++  'loading': '进料中',
++  'material': '仅材质',
++  'next': '下一个就绪料位',
++  'no data': '无数据',
++  'off': '关闭',
++  'on': '开启',
++  'ready': '就绪',
++  'reconnecting': '重新连接中',
++  'to': '至',
++  'to the same value.': '中设为相同值。',
++  'unknown': '未知',
++  'unload': '退料',
++  'unloading': '退料中',
++  '{0} left': '剩余 {0}',
++  '{0} thing needs a look': '有 {0} 项需要核对',
++  '{0} things need a look': '有 {0} 项需要核对'
++}
++
++export const aceText = (source: string, ...args: (string | number)[]): string => {
++  const translated = i18n.locale === 'zh-CN' && Object.prototype.hasOwnProperty.call(zhCN, source)
++    ? zhCN[source]
++    : undefined
++
++  return (translated || source).replace(/\{(\d+)\}/g, (token, i) => String(args[Number(i)] ?? token))
++}

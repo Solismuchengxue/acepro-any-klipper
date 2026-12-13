@@ -6,6 +6,7 @@ ACE_SETUP_CONFIRM  set variable_positions_confirmed: True
 ACE_SELFTEST     read-only health check; nothing moves, nothing is changed
 """
 
+from .i18n import tr
 import os
 import re
 
@@ -76,7 +77,7 @@ def _write_file(path, values):
 def _refuse_if_printing(printer, gcmd):
     ps = printer.lookup_object("print_stats", None)
     if ps is not None and ps.get_status(printer.get_reactor().monotonic()).get("state") in ("printing", "paused"):
-        raise gcmd.error("ACE setup: not while a print is running or paused")
+        raise gcmd.error(tr('ACE setup: not while a print is running or paused'))
 
 
 def make_commands(get_printer):
@@ -87,38 +88,38 @@ def make_commands(get_printer):
         if point == "list" or point not in POINTS:
             gcmd.respond_info("ACE_SETUP_SAVE POINT=" + " | ".join(sorted(POINTS)))
             if point != "list":
-                raise gcmd.error("ACE_SETUP_SAVE: unknown POINT '%s'" % point)
+                raise gcmd.error(tr("ACE_SETUP_SAVE: unknown POINT '%s'") % point)
             return
         _refuse_if_printing(printer, gcmd)
         toolhead = printer.lookup_object("toolhead")
         homed = toolhead.get_status(printer.get_reactor().monotonic()).get("homed_axes", "")
         if "x" not in homed or "y" not in homed:
-            raise gcmd.error("ACE_SETUP_SAVE: home X and Y first (G28 X Y)")
+            raise gcmd.error(tr('ACE_SETUP_SAVE: home X and Y first (G28 X Y)'))
         pos = toolhead.get_position()
         vx, vy = POINTS[point]
         values = {vx: fmt(pos[0]), vy: fmt(pos[1])}
         path = _macros_file(printer)
         if path is None:
-            raise gcmd.error("ACE_SETUP_SAVE: acepro_macros.cfg not found next to printer.cfg")
+            raise gcmd.error(tr('ACE_SETUP_SAVE: acepro_macros.cfg not found next to printer.cfg'))
         try:
             _write_file(path, values)
         except KeyError as exc:
-            raise gcmd.error("ACE_SETUP_SAVE: %s is not in _ACE_VARS of %s" % (exc, path))
+            raise gcmd.error(tr('ACE_SETUP_SAVE: %s is not in _ACE_VARS of %s') % (exc, path))
         gcode = printer.lookup_object("gcode")
         for name, value in values.items():
             gcode.run_script_from_command("SET_GCODE_VARIABLE MACRO=_ACE_VARS VARIABLE=%s VALUE=%s" % (name, value))
-        gcmd.respond_info("ACE setup: %s saved: X=%s Y=%s (written to %s)" % (point, values[vx], values[vy], os.path.basename(path)))
+        gcmd.respond_info(tr('ACE setup: %s saved: X=%s Y=%s (written to %s)') % (point, values[vx], values[vy], os.path.basename(path)))
 
     def cmd_ACE_SETUP_CONFIRM(gcmd):
         printer = get_printer()
         _refuse_if_printing(printer, gcmd)
         path = _macros_file(printer)
         if path is None:
-            raise gcmd.error("ACE_SETUP_CONFIRM: acepro_macros.cfg not found next to printer.cfg")
+            raise gcmd.error(tr('ACE_SETUP_CONFIRM: acepro_macros.cfg not found next to printer.cfg'))
         _write_file(path, {"positions_confirmed": "True"})
         printer.lookup_object("gcode").run_script_from_command(
             "SET_GCODE_VARIABLE MACRO=_ACE_VARS VARIABLE=positions_confirmed VALUE=True")
-        gcmd.respond_info("ACE setup: positions confirmed. Cutter, bucket and wipe moves are allowed now.")
+        gcmd.respond_info(tr('ACE setup: positions confirmed. Cutter, bucket and wipe moves are allowed now.'))
 
     def cmd_ACE_SELFTEST(gcmd):
         from .config import ACE_INSTANCES
@@ -135,29 +136,29 @@ def make_commands(get_printer):
             out.append("%-5s %s" % (kind, text))
 
         if not ACE_INSTANCES:
-            line("FAIL", "the ACE driver has no units configured")
+            line("FAIL", tr('the ACE driver has no units configured'))
         else:
-            line("PASS", "driver loaded, %d unit(s) configured" % len(ACE_INSTANCES))
+            line("PASS", tr('driver loaded, %d unit(s) configured') % len(ACE_INSTANCES))
         for num in sorted(ACE_INSTANCES):
             try:
                 st = ACE_INSTANCES[num].serial_mgr.get_connection_status()
             except Exception as exc:                   # keep the self-test going
-                line("FAIL", "ACE[%d]: cannot read the connection (%s)" % (num, exc))
+                line("FAIL", tr('ACE[%d]: cannot read the connection (%s)') % (num, exc))
                 continue
             if st.get("connected"):
-                line("PASS", "ACE[%d] connected (%s)" % (num, st.get("port", "?")))
+                line("PASS", tr('ACE[%d] connected (%s)') % (num, st.get("port", "?")))
             else:
-                line("FAIL", "ACE[%d] is not connected: check the USB cable and the power" % num)
+                line("FAIL", tr('ACE[%d] is not connected: check the USB cable and the power') % num)
         for num in sorted(ACE_INSTANCES):
             sensor = printer.lookup_object("temperature_sensor acepro_temp_%d" % (num + 1), None)
             if sensor is None:
-                line("WARN", "no temperature sensor acepro_temp_%d" % (num + 1))
+                line("WARN", tr('no temperature sensor acepro_temp_%d') % (num + 1))
                 continue
             temp = sensor.get_status(eventtime).get("temperature")
             if temp is None or temp <= 0:
-                line("WARN", "ACE[%d] temperature reads %s" % (num, temp))
+                line("WARN", tr('ACE[%d] temperature reads %s') % (num, temp))
             else:
-                line("PASS", "ACE[%d] temperature %.1f C" % (num, temp))
+                line("PASS", tr('ACE[%d] temperature %.1f C') % (num, temp))
         # sensor names come from [ace] (filament_runout_sensor_name_nozzle / _rdm), as the driver uses them
         nozzle_name, rdm_name = "filament_runout_nozzle", None
         for inst in ACE_INSTANCES.values():
@@ -166,35 +167,35 @@ def make_commands(get_printer):
             break
         nozzle = printer.lookup_object("filament_switch_sensor " + nozzle_name, None)
         if nozzle is None:
-            line("FAIL", "no toolhead filament sensor (%s)" % nozzle_name)
+            line("FAIL", tr('no toolhead filament sensor (%s)') % nozzle_name)
         else:
-            line("PASS", "toolhead sensor present (filament %s)" %
-                 ("detected" if nozzle.get_status(eventtime).get("filament_detected") else "not detected"))
+            line("PASS", tr('toolhead sensor present (filament %s)') %
+                 (tr('detected') if nozzle.get_status(eventtime).get("filament_detected") else tr('not detected')))
         for name in ((rdm_name,) if rdm_name else ("filament_runout_rdm",)):
             if printer.lookup_object("filament_switch_sensor " + name, None) is not None:
-                line("PASS", "RDM sensor present")
+                line("PASS", tr('RDM sensor present'))
         if printer.lookup_object("filament_motion_sensor ace_encoder", None) is not None:
-            line("PASS", "encoder sensor present")
+            line("PASS", tr('encoder sensor present'))
         macro = printer.lookup_object("gcode_macro _ACE_VARS", None)
         if macro is None:
-            line("FAIL", "_ACE_VARS is missing: acepro_macros.cfg is not loaded")
+            line("FAIL", tr('_ACE_VARS is missing: acepro_macros.cfg is not loaded'))
         else:
             confirmed = str(getattr(macro, "variables", {}).get("positions_confirmed", "")).lower() == "true"
             if confirmed:
-                line("PASS", "positions confirmed")
+                line("PASS", tr('positions confirmed'))
             else:
-                line("WARN", "positions not confirmed: run ACE_SETUP_CUTTER / ACE_SETUP_BUCKET, then ACE_SETUP_CONFIRM")
+                line("WARN", tr('positions not confirmed: run ACE_SETUP_CUTTER / ACE_SETUP_BUCKET, then ACE_SETUP_CONFIRM'))
         for pin in ("ACE_Pro", "AUTO_UNLOAD", "endless_spool", "bed_mesh_adaptive"):
             obj = printer.lookup_object("output_pin " + pin, None)
             if obj is not None:
                 value = obj.get_status(eventtime).get("value")
-                line("PASS", "switch %s is %s" % (pin, "ON" if value else "OFF"))
-        out.append("Result: %d problem(s), %d warning(s). Nothing was changed." % (bad, warn))
-        gcmd.respond_info("ACE self-test\n" + "\n".join(out))
+                line("PASS", tr('switch %s is %s') % (pin, tr('ON') if value else tr('OFF')))
+        out.append(tr('Result: %d problem(s), %d warning(s). Nothing was changed.') % (bad, warn))
+        gcmd.respond_info(tr('ACE self-test\n') + "\n".join(out))
 
     return [
         ("ACE_SETUP_SAVE", cmd_ACE_SETUP_SAVE,
-         "Save the toolhead's current X/Y into acepro_macros.cfg. POINT=" + "|".join(sorted(POINTS))),
-        ("ACE_SETUP_CONFIRM", cmd_ACE_SETUP_CONFIRM, "Mark the cutter / bucket positions as measured"),
-        ("ACE_SELFTEST", cmd_ACE_SELFTEST, "Read-only health check of the ACE install. Nothing moves."),
+         tr("Save the toolhead's current X/Y into acepro_macros.cfg. POINT=") + "|".join(sorted(POINTS))),
+        ("ACE_SETUP_CONFIRM", cmd_ACE_SETUP_CONFIRM, tr('Mark the cutter / bucket positions as measured')),
+        ("ACE_SELFTEST", cmd_ACE_SELFTEST, tr('Read-only health check of the ACE install. Nothing moves.')),
     ]

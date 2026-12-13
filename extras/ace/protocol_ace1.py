@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from .i18n import tr
 from copy import deepcopy
 import json
 import struct
@@ -9,7 +10,7 @@ from typing import Any, Dict, Mapping, Tuple
 
 from .protocol import AceCommandSpec, AceProtocolAdapter, AceTransportSpec
 
-# The ACE cannot take frames over 1024 bytes (PROTOCOL.md) and its largest
+# The ACE cannot take frames over 1024 bytes (docs/PROTOCOL.md) and its largest
 # real reply, a 4-slot status, stays well below that. A longer length field
 # is corruption: waiting for its payload would stall every reply behind it.
 MAX_PAYLOAD_LEN = 2048
@@ -140,7 +141,7 @@ class AceJsonProtocolAdapter(AceProtocolAdapter):
 
     def build_discover_device_request(self) -> Dict[str, Any]:
         """ACE1 does not support shared-bus discovery."""
-        raise ValueError("ACE1 JSON protocol does not support device discovery")
+        raise ValueError(tr('ACE1 JSON protocol does not support device discovery'))
 
     def build_assign_device_id_request(
         self,
@@ -150,7 +151,7 @@ class AceJsonProtocolAdapter(AceProtocolAdapter):
         device_id: int,
     ) -> Dict[str, Any]:
         """ACE1 does not support shared-bus addressing."""
-        raise ValueError("ACE1 JSON protocol does not support device ID assignment")
+        raise ValueError(tr('ACE1 JSON protocol does not support device ID assignment'))
 
     def get_command_catalog(self) -> Tuple[AceCommandSpec, ...]:
         """ACE1 uses JSON method names, not binary command codes — no catalog."""

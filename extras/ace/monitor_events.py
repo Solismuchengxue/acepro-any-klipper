@@ -7,6 +7,7 @@ As Klipper's filament sensors do, the timer only stops the print file
 (send_pause_command runs no G-code) and queues the handling, which waits
 for the running command and drops the event if the print ended meanwhile.
 """
+from .i18n import tr
 EVENT_COMMAND = "_ACE_MONITOR_EVENT"
 HANDLERS = {
     "runout": "_handle_runout_detected",
@@ -30,7 +31,7 @@ def queue(monitor, event, tool):
         except Exception as e:
             monitor.runout_handling_in_progress = False
             monitor.gcode.respond_info(
-                f"ACE: handling the {event} on T{tool} failed: {e}")
+                tr('ACE: handling the {0} on T{1} failed: {2}', event, tool, e))
 
     monitor.reactor.register_callback(send)
 
@@ -38,7 +39,7 @@ def queue(monitor, event, tool):
 def run(monitor, event, tool):
     """The queued command's body. Raises ValueError for an unknown event."""
     if event not in HANDLERS:
-        raise ValueError(f"unknown monitor event '{event}'")
+        raise ValueError(tr("unknown monitor event '{0}'", event))
     try:
         print_stats = monitor.printer.lookup_object("print_stats", None)
         state = ""
@@ -47,8 +48,7 @@ def run(monitor, event, tool):
             state = (status.get("state") or "").lower()
         if state not in ("printing", "paused"):
             monitor.gcode.respond_info(
-                f"ACE: {event} on T{tool} not handled, the print is"
-                f" {state or 'not running'}")
+                tr('ACE: {0} on T{1} not handled, the print is {2}', event, tool, state or tr('not running')))
             return
         getattr(monitor, HANDLERS[event])(tool)
     finally:
